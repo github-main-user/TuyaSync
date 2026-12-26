@@ -20,21 +20,32 @@ object Quick {
     const val NIGHT = "night"
     const val SCENE = "scene"
 
-    /** Runs [what] against the saved light, connecting briefly if needed. Returns the light's power afterwards. */
-    suspend fun run(app: TuyaSyncApp, what: String): Boolean? {
+    suspend fun setPower(app: TuyaSyncApp, target: Boolean?) = withLight(app) { repository ->
+        withTimeoutOrNull(6_000) { repository.connection.first { it is ConnectionState.Connected } } ?: return@withLight null
+        val on = target ?: run {
+            val known = withTimeoutOrNull(3_000) { repository.dps.first { it.containsKey(Dp.SWITCH) } }
+            !(known?.get(Dp.SWITCH)?.booleanOrNull ?: repository.power.value ?: false)
+        }
+        if (!on) LiveService.stop(app)
+        if (repository.set(Ds22000.power(on))) on else null
+    }
+
+    private suspend fun withLight(app: TuyaSyncApp, action: suspend (LightRepository) -> Boolean?): Boolean? {
         val repository = app.repository
         if (repository.profile.value == null) return null
         repository.acquire()
-        try {
-            return when (what) {
-                TOGGLE -> {
-                    withTimeoutOrNull(6_000) { repository.connection.first { it is ConnectionState.Connected } } ?: return null
-                    val known = withTimeoutOrNull(3_000) { repository.dps.first { it.containsKey(Dp.SWITCH) } }
-                    val on = known?.get(Dp.SWITCH)?.booleanOrNull ?: false
-                    if (on) LiveService.stop(app)
-                    repository.set(Ds22000.power(!on))
-                    !on
-                }
+        return try {
+            action(repository)
+        } finally {
+            repository.release(5_000)
+        }
+    }
+
+    /** Runs [what] against the saved light, connecting briefly if needed. Returns the light's power afterwards. */
+    suspend fun run(app: TuyaSyncApp, what: String): Boolean? {
+        if (what == TOGGLE) return setPower(app, null)
+        return withLight(app) { repository ->
+            when (what) {
                 OFF -> { LiveService.stop(app); repository.send(Ds22000.power(false)); false }
                 WARM -> {
                     LiveService.stop(app); repository.send(Ds22000.power(true) + Ds22000.white(1000, 0)); true }
@@ -55,8 +66,6 @@ object Quick {
                 }
                 else -> null
             }
-        } finally {
-            repository.release()
         }
     }
 }
