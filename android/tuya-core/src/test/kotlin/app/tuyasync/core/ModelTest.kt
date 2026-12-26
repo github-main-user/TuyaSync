@@ -7,6 +7,19 @@ import kotlin.test.assertFailsWith
 
 class ModelTest {
     @Test
+    fun `saved colours keep white independently of RGB brightness`() {
+        val green = Hsv(120, 1000, 640)
+        val mixed = ColourPreset(green, 30)
+        val plain = ColourPreset(green, 0)
+        assertEquals(plain, ColourPreset.decode(green.encode()))
+        assertEquals(mixed, ColourPreset.decode(mixed.encode()))
+        assertEquals(green.copy(value = 250), mixed.colourAt(250))
+        assertEquals(mixed, ColourPreset(green.copy(value = 250), 30))
+        assertEquals(listOf(plain), listOf(plain, mixed) - mixed)
+        assertEquals(null, ColourPreset.decode("${green.encode()}:1001"))
+    }
+
+    @Test
     fun `white slider changes channels exactly at one percent`() {
         val minimum = WhitePreset.fromPosition(0f, 1000)
         assertEquals("0.01%", minimum.label)

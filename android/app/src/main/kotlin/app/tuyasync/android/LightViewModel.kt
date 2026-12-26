@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.tuyasync.android.ui.Tab
+import app.tuyasync.core.ColourPreset
 import app.tuyasync.core.ConnectionState
 import app.tuyasync.core.DiscoveredDevice
 import app.tuyasync.core.Dp
@@ -48,7 +49,7 @@ class LightViewModel(application: Application) : AndroidViewModel(application) {
     val tab: StateFlow<Tab?> = _tab.asStateFlow()
 
     private val _saved = MutableStateFlow(prefs.savedColours)
-    val saved: StateFlow<List<Hsv>> = _saved.asStateFlow()
+    val saved = _saved.asStateFlow()
     private val _whitePresets = MutableStateFlow(prefs.whitePresets)
     val whitePresets = _whitePresets.asStateFlow()
     private val _whiteMix = MutableStateFlow(prefs.whiteMix)
@@ -226,15 +227,19 @@ class LightViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun saveColour() {
-        val c = _light.value.colour.copy(value = 1000)
-        val list = listOf(c) + _saved.value.filterNot { it.hue == c.hue && it.saturation == c.saturation }
-        _saved.value = list.take(Prefs.MAX_SAVED)
+        val preset = ColourPreset(_light.value.colour, whiteMix.value)
+        _saved.value = (listOf(preset) + (_saved.value - preset)).take(Prefs.MAX_SAVED)
         prefs.savedColours = _saved.value
-        if (_light.value.mode != WorkMode.COLOUR) _message.value = null
     }
 
-    fun removeSaved(hsv: Hsv) {
-        _saved.value = _saved.value.filterNot { it == hsv }
+    fun applyColour(preset: ColourPreset) {
+        _whiteMix.value = preset.whiteMix
+        prefs.whiteMix = preset.whiteMix
+        setColour(preset.colourAt(_light.value.colour.value), resetMix = preset.whiteMix == 0)
+    }
+
+    fun removeSaved(preset: ColourPreset) {
+        _saved.value = _saved.value - preset
         prefs.savedColours = _saved.value
     }
 

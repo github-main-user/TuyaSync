@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import app.tuyasync.core.ColourPreset
 import app.tuyasync.core.ConnectionState
 import app.tuyasync.core.Hsv
 import app.tuyasync.core.LightState
@@ -94,7 +95,7 @@ data class RemoteState(
     val connection: ConnectionState,
     val light: LightState,
     val tab: Tab,
-    val saved: List<Hsv> = emptyList(),
+    val saved: List<ColourPreset> = emptyList(),
     val whiteMix: Int = 0,
     val whitePresets: List<WhitePreset> = WhitePreset.defaults,
     val scenes: List<SceneUi> = emptyList(),
@@ -117,7 +118,8 @@ class RemoteActions(
     val temperature: (Float) -> Unit = {},
     val colour: (Hsv) -> Unit = {},
     val saveColour: () -> Unit = {},
-    val removeSaved: (Hsv) -> Unit = {},
+    val applyColour: (ColourPreset) -> Unit = {},
+    val removeSaved: (ColourPreset) -> Unit = {},
     val playScene: (String) -> Unit = {},
     val listen: (Boolean) -> Unit = {},
     val palette: (String) -> Unit = {},
@@ -342,10 +344,21 @@ private fun ColourPanel(state: RemoteState, act: RemoteActions) {
                 Swatch(Color.hsv(h.toFloat(), 1f, 1f), colourMode && c.saturation > 900 && kotlin.math.abs(c.hue - h) < 4, { act.colour(Hsv(h, 1000, c.value)) }, description = "Hue $h")
             }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             AddSwatch(act.saveColour, fill = if (colourMode) c.colour() else null)
-            state.saved.forEach { s ->
-                Swatch(s.colour(), colourMode && s.hue == c.hue && s.saturation == c.saturation, { act.colour(s.copy(value = c.value)) }, onLongClick = { act.removeSaved(s) }, description = "Saved colour")
+            val current = ColourPreset(c, state.whiteMix)
+            state.saved.forEach { preset ->
+                val selected = colourMode && preset == current
+                val white = "${preset.whiteMix / 10}%"
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Swatch(
+                        preset.colourAt(1000).colour(), selected,
+                        onClick = { act.applyColour(preset) },
+                        onLongClick = { act.removeSaved(preset) },
+                        description = "Saved colour, white $white",
+                    )
+                    Text(white, style = MaterialTheme.typography.labelSmall, color = if (selected) Ink.Text else Ink.Text2)
+                }
             }
         }
     }

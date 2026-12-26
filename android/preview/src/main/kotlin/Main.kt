@@ -24,6 +24,7 @@ import app.tuyasync.android.ui.SetupState
 import app.tuyasync.android.ui.Tab
 import app.tuyasync.android.ui.TuyaSyncTheme
 import app.tuyasync.android.ui.rgb
+import app.tuyasync.core.ColourPreset
 import app.tuyasync.core.ConnectionState
 import app.tuyasync.core.DiscoveredDevice
 import app.tuyasync.core.Hsv
@@ -63,7 +64,7 @@ fun main(args: Array<String>) {
         connection = ConnectionState.Connected,
         light = LightState(on = true, mode = WorkMode.WHITE, brightness = 780, colourTemp = 280),
         tab = Tab.White,
-        saved = listOf(Hsv(172, 760, 1000), Hsv(32, 800, 1000), Hsv(330, 640, 1000)),
+        saved = listOf(ColourPreset(172, 760, 30), ColourPreset(32, 800, 150), ColourPreset(330, 640, 0)),
         scenes = scenes,
         playingScene = "Aurora",
         sceneLevel = 820,

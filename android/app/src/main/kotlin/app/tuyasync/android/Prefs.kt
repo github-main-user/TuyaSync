@@ -1,6 +1,7 @@
 package app.tuyasync.android
 
 import android.content.Context
+import app.tuyasync.core.ColourPreset
 import app.tuyasync.core.Hsv
 import app.tuyasync.core.MusicPalettes
 import app.tuyasync.core.ScenePreset
@@ -61,8 +62,8 @@ class Prefs(context: Context) {
             .putString("previousColour", colour.encode()).apply()
     }
 
-    var savedColours: List<Hsv>
-        get() = prefs.getString("saved", "").orEmpty().split(",").mapNotNull { Hsv.decode(it.trim()) }
+    var savedColours: List<ColourPreset>
+        get() = prefs.getString("saved", "").orEmpty().split(",").mapNotNull { ColourPreset.decode(it.trim()) }
         set(value) = prefs.edit().putString("saved", value.take(MAX_SAVED).joinToString(",") { it.encode() }).apply()
 
     var lastScene: String?

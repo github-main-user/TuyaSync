@@ -200,6 +200,7 @@ fun AppRoot(viewModel: LightViewModel) {
                 temperature = viewModel::setTemperature,
                 colour = viewModel::setColour,
                 saveColour = viewModel::saveColour,
+                applyColour = viewModel::applyColour,
                 removeSaved = viewModel::removeSaved,
                 playScene = viewModel::playScene,
                 listen = { on -> if (on) startLive(LiveMode.MUSIC) else viewModel.stopLive() },
