@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,6 +48,7 @@ import app.tuyasync.core.ScenePreset
 import app.tuyasync.core.ScreenResponse
 import app.tuyasync.core.ScreenStyle
 import app.tuyasync.core.WorkMode
+import app.tuyasync.core.WhitePreset
 import kotlin.math.roundToInt
 
 /** A scene card; [preset] is set for scenes made on the phone, which can be edited. */
@@ -93,6 +95,7 @@ data class RemoteState(
     val light: LightState,
     val tab: Tab,
     val saved: List<Hsv> = emptyList(),
+    val whitePresets: List<WhitePreset> = WhitePreset.defaults,
     val scenes: List<SceneUi> = emptyList(),
     val playingScene: String? = null,
     val sceneLevel: Int = 1000,
@@ -131,8 +134,8 @@ class RemoteActions(
     val deleteScene: (String) -> Unit = {},
     val newSceneName: () -> String = { "Scene" },
     val timer: (Int) -> Unit = {},
-    /** Dim warm white in one tap. */
-    val night: () -> Unit = {},
+    val applyWhite: (WhitePreset) -> Unit = {},
+    val saveWhite: (Int) -> Unit = {},
     val settings: () -> Unit = {},
     val retry: () -> Unit = {},
 )
@@ -267,7 +270,7 @@ fun ConnectionState.short(): String = when (this) {
 @Composable
 private fun WhitePanel(state: RemoteState, act: RemoteActions) {
     val white = state.light.mode == WorkMode.WHITE
-    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Track(
             value = state.light.colourTemp / 1000f,
             onChange = act.temperature,
@@ -281,8 +284,19 @@ private fun WhitePanel(state: RemoteState, act: RemoteActions) {
                 Swatch(kelvin(t / 1000f), white && kotlin.math.abs(state.light.colourTemp - t) < 40, { act.temperature(t / 1000f) }, size = 52.dp, description = "White $t")
             }
         }
-        val night = white && state.light.colourTemp < 40 && state.light.brightness <= 60
-        Pill("Night", night, act.night, leading = { Glyph(G.Moon, if (night) Ink.OnText else Ink.Text2, 16.dp) })
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            state.whitePresets.forEachIndexed { index, preset ->
+                val selected = white && state.light.brightness == preset.brightness && state.light.colourTemp == preset.temperature
+                Pill(
+                    "${index + 1} · ${(preset.brightness / 10f).roundToInt()}%",
+                    selected,
+                    onClick = { act.applyWhite(preset) },
+                    onLongClick = { act.saveWhite(index) },
+                    leading = { StatusDot(kelvin(preset.temperature / 1000f), 14.dp) },
+                )
+            }
+        }
+        Text("Hold a preset to save brightness and temperature", style = MaterialTheme.typography.labelMedium, color = Ink.Text2)
     }
 }
 

@@ -7,6 +7,7 @@ import app.tuyasync.core.ScenePreset
 import app.tuyasync.core.SceneStop
 import app.tuyasync.core.ScreenResponse
 import app.tuyasync.core.ScreenStyle
+import app.tuyasync.core.WhitePreset
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -21,6 +22,19 @@ import kotlinx.serialization.json.put
 /** The phone's own choices: saved colours, scenes, and how each live mode behaves. */
 class Prefs(context: Context) {
     private val prefs = context.getSharedPreferences("tuyasync", Context.MODE_PRIVATE)
+
+    val whitePresets: List<WhitePreset>
+        get() = WhitePreset.defaults.mapIndexed { index, preset ->
+            WhitePreset(
+                prefs.getInt("whiteBrightness$index", preset.brightness),
+                prefs.getInt("whiteTemperature$index", preset.temperature),
+            )
+        }
+
+    fun saveWhitePreset(index: Int, preset: WhitePreset) {
+        prefs.edit().putInt("whiteBrightness$index", preset.brightness)
+            .putInt("whiteTemperature$index", preset.temperature).apply()
+    }
 
     var savedColours: List<Hsv>
         get() = prefs.getString("saved", "").orEmpty().split(",").mapNotNull { Hsv.decode(it.trim()) }

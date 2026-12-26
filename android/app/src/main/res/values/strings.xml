@@ -3,6 +3,6 @@
     <string name="app_name">TuyaSync</string>
     <string name="sc_off">Light off</string>
     <string name="sc_warm">Warm white</string>
-    <string name="sc_night">Night light</string>
+    <string name="sc_night">White preset 1</string>
     <string name="sc_scene">Last scene</string>
 </resources>

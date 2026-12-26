@@ -38,7 +38,11 @@ object Quick {
                 WARM -> {
                     LiveService.stop(app); repository.send(Ds22000.power(true) + Ds22000.white(1000, 0)); true }
                 NIGHT -> {
-                    LiveService.stop(app); repository.send(Ds22000.power(true) + Ds22000.white(40, 0)); true }
+                    val preset = app.prefs.whitePresets.first()
+                    LiveService.stop(app)
+                    repository.send(Ds22000.power(true) + Ds22000.white(preset.brightness, preset.temperature))
+                    true
+                }
                 SCENE -> {
                     LiveService.stop(app)
                     val all = Scenes.BUILTIN + app.prefs.customScenes

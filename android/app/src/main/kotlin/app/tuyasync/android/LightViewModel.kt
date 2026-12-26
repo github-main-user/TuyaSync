@@ -16,6 +16,7 @@ import app.tuyasync.core.ScenePreset
 import app.tuyasync.core.Scenes
 import app.tuyasync.core.ShareCode
 import app.tuyasync.core.WorkMode
+import app.tuyasync.core.WhitePreset
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -47,6 +48,8 @@ class LightViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _saved = MutableStateFlow(prefs.savedColours)
     val saved: StateFlow<List<Hsv>> = _saved.asStateFlow()
+    private val _whitePresets = MutableStateFlow(prefs.whitePresets)
+    val whitePresets = _whitePresets.asStateFlow()
 
     private val _customScenes = MutableStateFlow(prefs.customScenes)
     val customScenes: StateFlow<List<ScenePreset>> = _customScenes.asStateFlow()
@@ -173,6 +176,13 @@ class LightViewModel(application: Application) : AndroidViewModel(application) {
         stopLive()
         _light.update { it.copy(on = true, mode = WorkMode.WHITE, brightness = brightness, colourTemp = colourTemp) }
         outbox.trySend(Ds22000.power(true) + Ds22000.white(brightness, colourTemp))
+    }
+
+    fun saveWhitePreset(index: Int) {
+        val light = _light.value
+        prefs.saveWhitePreset(index, WhitePreset(light.brightness, light.colourTemp))
+        _whitePresets.value = prefs.whitePresets
+        showMessage("Preset ${index + 1} saved")
     }
 
     fun setColour(hsv: Hsv) {

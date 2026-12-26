@@ -38,6 +38,17 @@ enum class WorkMode(val wire: String) {
     }
 }
 
+data class WhitePreset(val brightness: Int, val temperature: Int) {
+    companion object {
+        val defaults = listOf(
+            /** Dim warm white in one tap. */
+            WhitePreset(40, 0),
+            WhitePreset(350, 300),
+            WhitePreset(1000, 600),
+        )
+    }
+}
+
 /** Hue 0..360, saturation and value 0..1000, as the light stores them. */
 data class Hsv(val hue: Int, val saturation: Int, val value: Int) {
     fun encode(): String = "%04x%04x%04x".format(hue.coerceIn(0, 360), saturation.coerceIn(0, 1000), value.coerceIn(0, 1000))
