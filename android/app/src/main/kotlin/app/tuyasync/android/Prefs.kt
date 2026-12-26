@@ -32,12 +32,33 @@ class Prefs(context: Context) {
             WhitePreset(
                 prefs.getInt("whiteBrightness$index", preset.brightness),
                 prefs.getInt("whiteTemperature$index", preset.temperature),
+                prefs.getInt("whiteRgb$index", 0).takeIf { it in 1..99 },
             )
         }
 
     fun saveWhitePreset(index: Int, preset: WhitePreset) {
         prefs.edit().putInt("whiteBrightness$index", preset.brightness)
-            .putInt("whiteTemperature$index", preset.temperature).apply()
+            .putInt("whiteTemperature$index", preset.temperature)
+            .putInt("whiteRgb$index", preset.rgbPercent ?: 0).apply()
+    }
+
+    val dimWhite: WhitePreset?
+        get() = prefs.getInt("dimPercent", 0).takeIf { it in 1..99 }?.let {
+            WhitePreset(10, prefs.getInt("dimTemperature", 500), it)
+        }
+
+    val previousColour: Hsv
+        get() = Hsv.decode(prefs.getString("previousColour", "").orEmpty()) ?: Hsv(0, 1000, 1000)
+
+    fun rememberDimWhite(preset: WhitePreset?, colour: Hsv) {
+        val percent = preset?.rgbPercent
+        if (percent == null) {
+            if (prefs.contains("dimPercent")) prefs.edit().remove("dimPercent").apply()
+            return
+        }
+        prefs.edit().putInt("dimPercent", percent)
+            .putInt("dimTemperature", preset.temperature)
+            .putString("previousColour", colour.encode()).apply()
     }
 
     var savedColours: List<Hsv>

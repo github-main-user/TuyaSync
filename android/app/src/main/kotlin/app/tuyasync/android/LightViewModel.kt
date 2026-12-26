@@ -87,7 +87,11 @@ class LightViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.dps.collect { dps ->
                 // Ignore echoes for a moment after the user touches a control, so sliders don't jump back.
-                if (SystemClock.elapsedRealtime() - lastTouch > 800) _light.value = LightState.from(dps)
+                if (SystemClock.elapsedRealtime() - lastTouch > 800) {
+                    val reported = LightState.from(dps)
+                    val dim = prefs.dimWhite
+                    _light.value = if (dim == null) reported else reported.restoreDimWhite(dim, prefs.previousColour)
+                }
                 if (_tab.value == null && dps.isNotEmpty()) selectTab(Live.status.value.mode?.let(::tabFor) ?: tabFor(_light.value.mode))
             }
         }
@@ -180,22 +184,23 @@ class LightViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             WorkMode.COLOUR -> setColour(state.colour.copy(value = level))
-            else -> setWhite(level, state.colourTemp)
+            else -> setWhite(WhitePreset.fromPosition(fraction, state.colourTemp))
         }
     }
 
-    fun setTemperature(fraction: Float) = setWhite(_light.value.brightness, (fraction * 1000).roundToInt())
+    fun setTemperature(fraction: Float) = setWhite(_light.value.white.copy(temperature = (fraction * 1000).roundToInt()))
 
-    fun setWhite(brightness: Int, colourTemp: Int) {
+    fun setWhite(preset: WhitePreset) {
         touch()
         stopLive()
-        _light.update { it.copy(on = true, mode = WorkMode.WHITE, brightness = brightness, colourTemp = colourTemp) }
-        outbox.trySend(Ds22000.power(true) + Ds22000.white(brightness, colourTemp))
+        prefs.rememberDimWhite(preset, _light.value.colour)
+        _light.update { it.withWhite(preset).copy(on = true) }
+        outbox.trySend(Ds22000.power(true) + preset.command())
     }
 
     fun saveWhitePreset(index: Int) {
         val light = _light.value
-        prefs.saveWhitePreset(index, WhitePreset(light.brightness, light.colourTemp))
+        prefs.saveWhitePreset(index, light.white)
         _whitePresets.value = prefs.whitePresets
         showMessage("Preset ${index + 1} saved")
     }
@@ -211,7 +216,8 @@ class LightViewModel(application: Application) : AndroidViewModel(application) {
     fun setColour(hsv: Hsv, resetMix: Boolean = false) {
         touch()
         stopLive()
-        _light.update { it.copy(on = true, mode = WorkMode.COLOUR, colour = hsv) }
+        prefs.rememberDimWhite(null, hsv)
+        _light.update { it.copy(on = true, mode = WorkMode.COLOUR, colour = hsv, dimPercent = null) }
         val white = whiteMix.value
         val mix = if (white > 0 || resetMix) {
             mapOf(Dp.CONTROL to JsonPrimitive(Ds22000.controlData(hsv, white, 500)))
@@ -310,6 +316,7 @@ class LightViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun forget() {
+        prefs.rememberDimWhite(null, _light.value.colour)
         stopScan()
         stopLive()
         repository.forget()

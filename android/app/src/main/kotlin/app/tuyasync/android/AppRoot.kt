@@ -221,7 +221,7 @@ fun AppRoot(viewModel: LightViewModel) {
                 newSceneName = viewModel::newSceneName,
                 timer = viewModel::setTimer,
                 whiteMix = viewModel::setWhiteMix,
-                applyWhite = { viewModel.setWhite(it.brightness, it.temperature) },
+                applyWhite = viewModel::setWhite,
                 saveWhite = viewModel::saveWhitePreset,
                 settings = { settings = true },
                 retry = viewModel::retry,

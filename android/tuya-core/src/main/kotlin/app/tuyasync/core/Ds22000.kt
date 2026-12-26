@@ -38,8 +38,40 @@ enum class WorkMode(val wire: String) {
     }
 }
 
-data class WhitePreset(val brightness: Int, val temperature: Int) {
+data class WhitePreset(val brightness: Int, val temperature: Int, val rgbPercent: Int? = null) {
+    val position: Float
+        get() = if (rgbPercent != null) (rgbPercent - 1) / 99f * CROSSOVER
+        else CROSSOVER + (brightness - 10) / 990f * (1f - CROSSOVER)
+
+    val label: String
+        get() = when {
+            rgbPercent != null -> "0.${rgbPercent.toString().padStart(2, '0')}%"
+            brightness % 10 == 0 -> "${brightness / 10}%"
+            else -> "${brightness / 10}.${brightness % 10}%"
+        }
+
+    val dimColour: Hsv?
+        get() = rgbPercent?.let {
+            val saturation = ((1000 - temperature) * 0.4f).roundToInt()
+            Hsv(if (saturation == 0) 0 else 35, saturation, it * 10)
+        }
+
+    fun command(): Map<String, JsonElement> =
+        dimColour?.let(Ds22000::colour) ?: Ds22000.white(brightness, temperature)
+
     companion object {
+        const val CROSSOVER = 0.2f
+
+        fun fromPosition(position: Float, temperature: Int): WhitePreset {
+            val fraction = position.coerceIn(0f, 1f)
+            if (fraction < CROSSOVER) {
+                val percent = (1 + 99 * fraction / CROSSOVER).roundToInt().coerceAtMost(99)
+                return WhitePreset(10, temperature, percent)
+            }
+            val brightness = 10 + ((fraction - CROSSOVER) / (1f - CROSSOVER) * 990).roundToInt()
+            return WhitePreset(brightness, temperature)
+        }
+
         val defaults = listOf(
             /** Dim warm white in one tap. */
             WhitePreset(40, 0),
@@ -98,7 +130,19 @@ data class LightState(
     val colourTemp: Int = 500,
     val colour: Hsv = Hsv(0, 1000, 1000),
     val countdownSeconds: Int = 0,
+    val dimPercent: Int? = null,
 ) {
+    val white: WhitePreset get() = WhitePreset(brightness, colourTemp, dimPercent)
+
+    fun withWhite(preset: WhitePreset) = copy(
+        mode = WorkMode.WHITE, brightness = preset.brightness, colourTemp = preset.temperature, dimPercent = preset.rgbPercent,
+    )
+
+    fun restoreDimWhite(preset: WhitePreset?, previousColour: Hsv): LightState =
+        if (mode == WorkMode.COLOUR && colour == preset?.dimColour) {
+            withWhite(preset).copy(colour = previousColour)
+        } else this
+
     companion object {
         fun from(dps: Map<String, JsonPrimitive>): LightState {
             val base = LightState()

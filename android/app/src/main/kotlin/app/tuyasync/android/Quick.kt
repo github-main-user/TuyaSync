@@ -3,6 +3,7 @@ package app.tuyasync.android
 import app.tuyasync.core.ConnectionState
 import app.tuyasync.core.Dp
 import app.tuyasync.core.Ds22000
+import app.tuyasync.core.LightState
 import app.tuyasync.core.Scenes
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -40,7 +41,9 @@ object Quick {
                 NIGHT -> {
                     val preset = app.prefs.whitePresets.first()
                     LiveService.stop(app)
-                    repository.send(Ds22000.power(true) + Ds22000.white(preset.brightness, preset.temperature))
+                    val previous = app.prefs.dimWhite?.let { app.prefs.previousColour } ?: LightState.from(repository.dps.value).colour
+                    app.prefs.rememberDimWhite(preset, previous)
+                    repository.send(Ds22000.power(true) + preset.command())
                     true
                 }
                 SCENE -> {

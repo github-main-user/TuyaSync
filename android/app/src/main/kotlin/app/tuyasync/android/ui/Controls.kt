@@ -63,6 +63,7 @@ import kotlin.math.sin
 
 interface Feedback {
     fun click(toggleTo: Boolean? = null)
+    fun threshold()
     fun slider(): (Float, Float) -> Unit
 }
 
@@ -157,35 +158,39 @@ fun Track(
     enabled: Boolean = true,
     onRelease: (Float) -> Unit = {},
     label: String = "",
+    threshold: Float? = null,
 ) {
     var drag by remember { mutableFloatStateOf(-1f) }
     val shown = if (drag >= 0f) drag else value.coerceIn(0f, 1f)
     val change by rememberUpdatedState(onChange)
     val release by rememberUpdatedState(onRelease)
+    val current by rememberUpdatedState(value)
+    fun crosses(from: Float, to: Float) = threshold != null && (from < threshold) != (to < threshold)
     val feedback = LocalFeedback.current
     val radius = height / 2
     Box(
         modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(radius))
             .semantics { contentDescription = "$label ${text ?: ""}" }
-            .pointerInput(enabled, feedback) {
+            .pointerInput(enabled, feedback, threshold) {
                 if (!enabled) return@pointerInput
                 val inset = size.height / 2f
                 fun at(x: Float) = ((x - inset) / (size.width - inset * 2)).coerceIn(0f, 1f)
                 detectTapGestures { o ->
                     val v = at(o.x)
-                    feedback?.click()
+                    if (crosses(current, v)) feedback?.threshold() else feedback?.click()
                     change(v)
                     release(v)
                 }
             }
-            .pointerInput(enabled, feedback) {
+            .pointerInput(enabled, feedback, threshold) {
                 if (!enabled) return@pointerInput
                 val inset = size.height / 2f
                 fun at(x: Float) = ((x - inset) / (size.width - inset * 2)).coerceIn(0f, 1f)
                 var pulse: ((Float, Float) -> Unit)? = null
                 fun move(x: Float) {
+                    val previous = if (drag < 0) current else drag
                     drag = at(x)
-                    pulse?.invoke(drag, size.width - inset * 2)
+                    if (crosses(previous, drag)) feedback?.threshold() else pulse?.invoke(drag, size.width - inset * 2)
                     change(drag)
                 }
                 detectHorizontalDragGestures(

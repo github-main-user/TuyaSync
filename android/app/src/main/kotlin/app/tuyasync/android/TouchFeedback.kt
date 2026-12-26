@@ -26,6 +26,10 @@ class TouchFeedback(private val view: View) : Feedback {
         view.performHapticFeedback(effect)
     }
 
+    override fun threshold() {
+        view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 34) Haptic.GESTURE_THRESHOLD_ACTIVATE else Haptic.VIRTUAL_KEY)
+    }
+
     override fun slider(): (Float, Float) -> Unit {
         var last = -1f
         var lastTime = 0L

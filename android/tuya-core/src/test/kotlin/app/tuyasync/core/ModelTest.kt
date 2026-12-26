@@ -7,6 +7,39 @@ import kotlin.test.assertFailsWith
 
 class ModelTest {
     @Test
+    fun `white slider changes channels exactly at one percent`() {
+        val minimum = WhitePreset.fromPosition(0f, 1000)
+        assertEquals("0.01%", minimum.label)
+        assertEquals(Ds22000.colour(Hsv(0, 0, 10)), minimum.command())
+        assertEquals("0.99%", WhitePreset.fromPosition(0.19999f, 500).label)
+        val boundary = WhitePreset.fromPosition(0.2f, 500)
+        assertEquals("1%", boundary.label)
+        assertEquals(Ds22000.white(10, 500), boundary.command())
+        assertEquals(Ds22000.white(1000, 500), WhitePreset.fromPosition(1f, 500).command())
+    }
+
+    @Test
+    fun `white presets round trip across both slider ranges`() {
+        val presets = (1..99).map { WhitePreset(10, 300, it) } + (10..1000).map { WhitePreset(it, 300) }
+        for (preset in presets) assertEquals(preset, WhitePreset.fromPosition(preset.position, preset.temperature))
+    }
+
+    @Test
+    fun `dim white tracks temperature and recognises only its own RGB echo`() {
+        val preset = WhitePreset(10, 0, 50)
+        assertEquals("0.50%", preset.label)
+        assertEquals(Hsv(35, 400, 500), preset.dimColour)
+        assertEquals(Hsv(0, 0, 500), preset.copy(temperature = 1000).dimColour)
+        val old = Hsv(180, 1000, 750)
+        val echo = LightState(mode = WorkMode.COLOUR, colour = requireNotNull(preset.dimColour))
+        val restored = echo.restoreDimWhite(preset, old)
+        assertEquals(preset, restored.white)
+        assertEquals(WorkMode.WHITE, restored.mode)
+        assertEquals(old, restored.colour)
+        assertEquals(echo, echo.restoreDimWhite(preset.copy(rgbPercent = 20), old))
+    }
+
+    @Test
     fun `reads the desktop share code`() {
         // Output of screensync.phone_share.share_payload for a saved profile.
         val text = """{"format":"tuyasync-light-profile","version":2,"profile":{"profile_id":"abc","name":"Desk batten",""" +

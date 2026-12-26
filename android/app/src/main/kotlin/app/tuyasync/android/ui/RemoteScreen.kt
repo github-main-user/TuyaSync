@@ -162,7 +162,7 @@ fun RemoteState.level(): Float = when {
     live.tab != null -> live.level
     light.mode == WorkMode.SCENE -> sceneLevel / 1000f
     light.mode == WorkMode.COLOUR -> light.colour.value / 1000f
-    else -> light.brightness / 1000f
+    else -> light.white.position
 }
 
 @Composable
@@ -248,12 +248,19 @@ fun RemoteScreen(state: RemoteState, act: RemoteActions) {
             PowerKnob(on, brightest, { act.power(!on) }, 72.dp)
             HSpace(10.dp)
             val bright = state.level()
+            val white = state.live.tab == null && state.light.mode == WorkMode.WHITE
+            val preset = state.light.white
             Track(
                 value = bright,
                 onChange = { act.brightness(it, false) },
                 onRelease = { act.brightness(it, true) },
                 glyph = G.Sun,
-                text = "${(bright * 100).roundToInt().coerceAtLeast(1)}%",
+                text = when {
+                    white && preset.rgbPercent != null -> "RGB · ${preset.label}"
+                    white -> preset.label
+                    else -> "${(bright * 100).roundToInt().coerceAtLeast(1)}%"
+                },
+                threshold = if (white) WhitePreset.CROSSOVER else null,
                 tint = if (on) brightest else Ink.Text3,
                 height = 64.dp,
                 label = "Brightness",
@@ -288,9 +295,9 @@ private fun WhitePanel(state: RemoteState, act: RemoteActions) {
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             state.whitePresets.forEachIndexed { index, preset ->
-                val selected = white && state.light.brightness == preset.brightness && state.light.colourTemp == preset.temperature
+                val selected = white && state.light.white == preset
                 Pill(
-                    "${index + 1} · ${(preset.brightness / 10f).roundToInt()}%",
+                    "${index + 1} · ${preset.label}",
                     selected,
                     onClick = { act.applyWhite(preset) },
                     onLongClick = { act.saveWhite(index) },
