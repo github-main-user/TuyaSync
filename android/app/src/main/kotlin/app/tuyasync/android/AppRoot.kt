@@ -155,6 +155,7 @@ fun AppRoot(viewModel: LightViewModel) {
                 SettingsActions(
                     back = { settings = false },
                     reconnect = viewModel::retry,
+                    rename = viewModel::rename,
                     forget = { settings = false; viewModel.forget() },
                     addTile = if (Build.VERSION.SDK_INT >= 33) { { requestTile(context) } } else null,
                 ),

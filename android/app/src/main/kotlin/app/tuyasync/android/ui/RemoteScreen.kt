@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.tuyasync.core.ColourPreset
 import app.tuyasync.core.ConnectionState
@@ -187,7 +188,7 @@ fun RemoteScreen(state: RemoteState, act: RemoteActions) {
         // Top: which light, whether it's reachable, timer and settings.
         Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 14.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(state.name, style = MaterialTheme.typography.titleLarge, color = Ink.Text)
+                Text(state.name, style = MaterialTheme.typography.titleLarge, color = Ink.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                     StatusDot(if (connected) Ink.Ok else if (state.connection is ConnectionState.Failed) Ink.Danger else Ink.Warn, 7.dp)
                     HSpace(6.dp)

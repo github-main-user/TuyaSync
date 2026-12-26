@@ -126,7 +126,7 @@ private fun KeysForm(state: SetupState, act: SetupActions) {
 }
 
 @Composable
-private fun Field(
+internal fun Field(
     label: String,
     value: String,
     onChange: (String) -> Unit,

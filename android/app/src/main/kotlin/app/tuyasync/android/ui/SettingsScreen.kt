@@ -21,13 +21,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import app.tuyasync.core.ConnectionState
 import app.tuyasync.core.Dp
 import app.tuyasync.core.LightProfile
@@ -35,6 +37,7 @@ import app.tuyasync.core.LightProfile
 class SettingsActions(
     val back: () -> Unit = {},
     val reconnect: () -> Unit = {},
+    val rename: (String) -> Unit = {},
     val forget: () -> Unit = {},
     val addTile: (() -> Unit)? = null,
 )
@@ -42,6 +45,26 @@ class SettingsActions(
 @Composable
 fun SettingsScreen(profile: LightProfile, connection: ConnectionState, dps: Map<String, String>, act: SettingsActions) {
     var confirm by remember { mutableStateOf(false) }
+    var editing by rememberSaveable(profile.deviceId) { mutableStateOf(false) }
+    if (editing) {
+        Dialog(onDismissRequest = { editing = false }) {
+            var name by rememberSaveable { mutableStateOf(profile.name) }
+            Column(Modifier.clip(RoundedCornerShape(22.dp)).background(Ink.Surface).padding(18.dp)) {
+                Text("Rename light", style = MaterialTheme.typography.titleMedium, color = Ink.Text)
+                VSpace(12.dp)
+                Field("Name", name, { name = it })
+                VSpace(16.dp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    Pill("Cancel", false, { editing = false })
+                    HSpace(8.dp)
+                    Pill("Save", true, {
+                        act.rename(name.trim())
+                        editing = false
+                    }, enabled = name.isNotBlank())
+                }
+            }
+        }
+    }
     Column(Modifier.fillMaxSize().background(Ink.Bg).windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RoundButton(G.Back, act.back, "Back")
@@ -57,15 +80,17 @@ fun SettingsScreen(profile: LightProfile, connection: ConnectionState, dps: Map<
                 HSpace(14.dp)
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(profile.name, style = MaterialTheme.typography.titleMedium, color = Ink.Text)
+                        Text(profile.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
+                            color = Ink.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         HSpace(8.dp)
                         StatusDot(if (connection is ConnectionState.Connected) Ink.Ok else Ink.Danger)
                     }
                     Text(
                         "${profile.ipAddress.ifBlank { "Auto" }}  ·  v${profile.protocol}  ·  ${profile.deviceId.take(8)}…",
-                        style = MaterialTheme.typography.labelMedium, color = Ink.Text2,
+                        style = MaterialTheme.typography.labelMedium, color = Ink.Text2, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
+                RoundButton(G.Pencil, { confirm = false; editing = true }, "Rename light")
             }
             if (connection is ConnectionState.Failed) {
                 VSpace(12.dp)

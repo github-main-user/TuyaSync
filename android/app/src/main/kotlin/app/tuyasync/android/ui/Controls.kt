@@ -404,15 +404,15 @@ fun Bars(modifier: Modifier, colour: Color, phase: Float) {
 
 /** A small pill that toggles one option. */
 @Composable
-fun Pill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, leading: (@Composable () -> Unit)? = null) {
+fun Pill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, enabled: Boolean = true, leading: (@Composable () -> Unit)? = null) {
     Row(
-        modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(if (selected) Ink.On else Ink.Surface2)
-            .pressable(Role.Button, onClick, onLongClick = onLongClick).padding(horizontal = 14.dp),
+        modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(if (selected && enabled) Ink.On else Ink.Surface2)
+            .pressable(Role.Button, onClick, enabled, onLongClick).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         leading?.invoke()
-        Text(text, style = MaterialTheme.typography.labelLarge, color = if (selected) Ink.OnText else Ink.Text2, textAlign = TextAlign.Center)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = if (!enabled) Ink.Text3 else if (selected) Ink.OnText else Ink.Text2, textAlign = TextAlign.Center)
     }
 }
 

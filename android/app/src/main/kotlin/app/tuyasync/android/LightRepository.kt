@@ -96,6 +96,7 @@ class LightRepository(private val store: ProfileStore, private val discovery: La
         }
     }
 
+    @Synchronized
     fun save(profile: LightProfile) {
         stop()
         store.save(profile)
@@ -104,6 +105,23 @@ class LightRepository(private val store: ProfileStore, private val discovery: La
         start()
     }
 
+    fun rename(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isNotEmpty()) updateProfile { it.copy(name = trimmed) }
+    }
+
+    @Synchronized
+    private fun updateProfile(change: (LightProfile) -> LightProfile): LightProfile? {
+        val current = _profile.value ?: return null
+        val updated = change(current)
+        if (updated != current) {
+            store.save(updated)
+            _profile.value = updated
+        }
+        return updated
+    }
+
+    @Synchronized
     fun forget() {
         stop()
         store.clear()
@@ -189,11 +207,8 @@ class LightRepository(private val store: ProfileStore, private val discovery: La
             runCatching { discovery.devices().first { it.deviceId == profile.deviceId } }.getOrNull()
         } ?: return null
         val version = runCatching { ProtocolVersion.parse(found.version).label }.getOrDefault(profile.protocol)
-        val updated = profile.copy(ipAddress = found.ip, protocol = version)
-        if (updated != profile) {
-            store.save(updated)
-            _profile.value = updated
+        return updateProfile { current ->
+            if (current.deviceId != profile.deviceId) current else current.copy(ipAddress = found.ip, protocol = version)
         }
-        return updated
     }
 }

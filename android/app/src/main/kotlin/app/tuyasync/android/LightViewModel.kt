@@ -138,6 +138,7 @@ class LightViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun retry() = repository.retry()
+    fun rename(name: String) = repository.rename(name)
     fun dismissMessage() { _message.value = null }
     fun showMessage(text: String) { _message.value = text }
 
