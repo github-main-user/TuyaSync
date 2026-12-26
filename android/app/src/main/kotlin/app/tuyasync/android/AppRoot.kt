@@ -52,6 +52,7 @@ fun AppRoot(viewModel: LightViewModel) {
     val tab by viewModel.tab.collectAsStateWithLifecycle()
     val saved by viewModel.saved.collectAsStateWithLifecycle()
     val whitePresets by viewModel.whitePresets.collectAsStateWithLifecycle()
+    val whiteMix by viewModel.whiteMix.collectAsStateWithLifecycle()
     val scene by viewModel.scene.collectAsStateWithLifecycle()
     val sceneLevel by viewModel.sceneLevel.collectAsStateWithLifecycle()
     val customScenes by viewModel.customScenes.collectAsStateWithLifecycle()
@@ -162,6 +163,7 @@ fun AppRoot(viewModel: LightViewModel) {
                 tab = tab ?: Tab.White,
                 saved = saved,
                 whitePresets = whitePresets,
+                whiteMix = whiteMix,
                 scenes = viewModel.builtinScenes.map { s -> SceneUi(s.name, s.stops.map { rgb(it.r, it.g, it.b) }) } +
                     customScenes.map { s -> SceneUi(s.name, s.stops.map { rgb(it.r, it.g, it.b) }, preset = s) },
                 playingScene = scene,
@@ -218,6 +220,7 @@ fun AppRoot(viewModel: LightViewModel) {
                 deleteScene = viewModel::deleteScene,
                 newSceneName = viewModel::newSceneName,
                 timer = viewModel::setTimer,
+                whiteMix = viewModel::setWhiteMix,
                 applyWhite = { viewModel.setWhite(it.brightness, it.temperature) },
                 saveWhite = viewModel::saveWhitePreset,
                 settings = { settings = true },

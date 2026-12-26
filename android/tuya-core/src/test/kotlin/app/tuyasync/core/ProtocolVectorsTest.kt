@@ -118,6 +118,13 @@ class ProtocolVectorsTest {
     }
 
     @Test
+    fun `mixes green with three percent neutral white on DP 28`() {
+        val green = Hsv(120, 1000, 1000)
+        assertEquals("0007803e803e8001e01f4", Ds22000.controlData(green, 30, 500))
+        assertEquals("0007803e803e8000001f4", Ds22000.controlData(green, 0, 500))
+    }
+
+    @Test
     fun `encodes DP 28 control data exactly like the desktop app`() {
         for (item in vectors["control_data"]!!.jsonArray.map { it.jsonObject }) {
             val (r, g, b) = item["rgb"]!!.jsonArray.map { it.jsonPrimitive.int }

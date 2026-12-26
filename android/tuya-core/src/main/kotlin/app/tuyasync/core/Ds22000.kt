@@ -160,8 +160,11 @@ object Ds22000 {
      */
     fun controlData(r: Int, g: Int, b: Int, gradient: Boolean = true): String {
         val hsv = Hsv.fromRgb(r, g, b)
-        return "%x%04x%04x%04x00000000".format(if (gradient) 1 else 0, hsv.hue, hsv.saturation, hsv.value)
+        return controlData(hsv, 0, 0, gradient)
     }
+
+    fun controlData(hsv: Hsv, white: Int, temperature: Int, gradient: Boolean = false): String =
+        "%x%s%04x%04x".format(if (gradient) 1 else 0, hsv.encode(), white.coerceIn(0, MAX_LEVEL), temperature.coerceIn(0, MAX_LEVEL))
 
     fun percent(level: Int): Int = (level / 10.0).roundToInt()
 }

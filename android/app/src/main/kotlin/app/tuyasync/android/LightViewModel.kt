@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import app.tuyasync.android.ui.Tab
 import app.tuyasync.core.ConnectionState
 import app.tuyasync.core.DiscoveredDevice
+import app.tuyasync.core.Dp
 import app.tuyasync.core.Ds22000
 import app.tuyasync.core.Hsv
 import app.tuyasync.core.LightProfile
@@ -50,6 +51,8 @@ class LightViewModel(application: Application) : AndroidViewModel(application) {
     val saved: StateFlow<List<Hsv>> = _saved.asStateFlow()
     private val _whitePresets = MutableStateFlow(prefs.whitePresets)
     val whitePresets = _whitePresets.asStateFlow()
+    private val _whiteMix = MutableStateFlow(prefs.whiteMix)
+    val whiteMix = _whiteMix.asStateFlow()
 
     private val _customScenes = MutableStateFlow(prefs.customScenes)
     val customScenes: StateFlow<List<ScenePreset>> = _customScenes.asStateFlow()
@@ -90,7 +93,15 @@ class LightViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             for (write in outbox) {
-                repository.set(write)
+                val mix = write[Dp.CONTROL]
+                if (mix == null) {
+                    repository.set(write)
+                } else {
+                    val base = write - Dp.CONTROL
+                    val reported = repository.dps.value
+                    if (base.any { (key, value) -> reported[key] != value }) repository.set(base)
+                    repository.set(mapOf(Dp.CONTROL to mix))
+                }
                 delay(90)
             }
         }
@@ -145,7 +156,11 @@ class LightViewModel(application: Application) : AndroidViewModel(application) {
         touch()
         if (!on) stopLive()
         _light.update { it.copy(on = on) }
-        repository.send(Ds22000.power(on))
+        if (on && _light.value.mode == WorkMode.COLOUR && whiteMix.value > 0) {
+            setColour(_light.value.colour)
+        } else {
+            repository.send(Ds22000.power(on))
+        }
     }
 
     /** Brightness for whatever the light is doing: white level, colour value, or the scene's ceiling. */
@@ -185,11 +200,23 @@ class LightViewModel(application: Application) : AndroidViewModel(application) {
         showMessage("Preset ${index + 1} saved")
     }
 
-    fun setColour(hsv: Hsv) {
+    fun setWhiteMix(fraction: Float, done: Boolean) {
+        val level = (fraction * 100).roundToInt().coerceIn(0, 100) * 10
+        if (done) prefs.whiteMix = level
+        if (_whiteMix.value == level && _light.value.mode == WorkMode.COLOUR) return
+        _whiteMix.value = level
+        setColour(_light.value.colour, resetMix = level == 0)
+    }
+
+    fun setColour(hsv: Hsv, resetMix: Boolean = false) {
         touch()
         stopLive()
         _light.update { it.copy(on = true, mode = WorkMode.COLOUR, colour = hsv) }
-        outbox.trySend(Ds22000.power(true) + Ds22000.colour(hsv))
+        val white = whiteMix.value
+        val mix = if (white > 0 || resetMix) {
+            mapOf(Dp.CONTROL to JsonPrimitive(Ds22000.controlData(hsv, white, 500)))
+        } else emptyMap()
+        outbox.trySend(Ds22000.power(true) + Ds22000.colour(hsv) + mix)
     }
 
     fun saveColour() {

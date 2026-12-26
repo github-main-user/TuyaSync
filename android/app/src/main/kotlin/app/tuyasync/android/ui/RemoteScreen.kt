@@ -95,6 +95,7 @@ data class RemoteState(
     val light: LightState,
     val tab: Tab,
     val saved: List<Hsv> = emptyList(),
+    val whiteMix: Int = 0,
     val whitePresets: List<WhitePreset> = WhitePreset.defaults,
     val scenes: List<SceneUi> = emptyList(),
     val playingScene: String? = null,
@@ -134,6 +135,7 @@ class RemoteActions(
     val deleteScene: (String) -> Unit = {},
     val newSceneName: () -> String = { "Scene" },
     val timer: (Int) -> Unit = {},
+    val whiteMix: (Float, Boolean) -> Unit = { _, _ -> },
     val applyWhite: (WhitePreset) -> Unit = {},
     val saveWhite: (Int) -> Unit = {},
     val settings: () -> Unit = {},
@@ -304,7 +306,7 @@ private fun WhitePanel(state: RemoteState, act: RemoteActions) {
 private fun ColourPanel(state: RemoteState, act: RemoteActions) {
     val c = state.light.colour
     val colourMode = state.light.mode == WorkMode.COLOUR
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Track(
             value = c.hue / 360f,
             onChange = { act.colour(c.copy(hue = (it * 360).roundToInt(), saturation = if (c.saturation < 100) 1000 else c.saturation)) },
@@ -318,6 +320,15 @@ private fun ColourPanel(state: RemoteState, act: RemoteActions) {
             gradient = Brush.horizontalGradient(listOf(Color.White, Color.hsv(c.hue.coerceIn(0, 359).toFloat(), 1f, 1f))),
             knobColour = { Color.hsv(c.hue.coerceIn(0, 359).toFloat(), it, 1f) },
             label = "Saturation",
+        )
+        Track(
+            value = state.whiteMix / 1000f,
+            onChange = { act.whiteMix(it, false) },
+            onRelease = { act.whiteMix(it, true) },
+            glyph = G.Bulb,
+            tint = Color.White,
+            text = "White ${state.whiteMix / 10}%",
+            label = "White brightness",
         )
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             PresetHues.forEach { h ->

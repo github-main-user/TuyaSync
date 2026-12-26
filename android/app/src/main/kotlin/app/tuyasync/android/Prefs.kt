@@ -23,6 +23,10 @@ import kotlinx.serialization.json.put
 class Prefs(context: Context) {
     private val prefs = context.getSharedPreferences("tuyasync", Context.MODE_PRIVATE)
 
+    var whiteMix: Int
+        get() = prefs.getInt("whiteMix", 0)
+        set(value) = prefs.edit().putInt("whiteMix", value).apply()
+
     val whitePresets: List<WhitePreset>
         get() = WhitePreset.defaults.mapIndexed { index, preset ->
             WhitePreset(
