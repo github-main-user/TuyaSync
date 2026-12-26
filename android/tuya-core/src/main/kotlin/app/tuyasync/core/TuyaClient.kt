@@ -88,7 +88,11 @@ class TuyaClient(
             this@TuyaClient.output = output
             lastReceived = System.currentTimeMillis()
             _state.value = ConnectionState.Connected
-            jobs = listOf(scope.launch(Dispatchers.IO) { readLoop(input) }, scope.launch { heartbeatLoop() })
+            jobs = listOf(
+                scope.launch(Dispatchers.IO) { readLoop(input) },
+                scope.launch { heartbeatLoop() },
+                scope.launch { retryInitialStatus() },
+            )
             send { protocol.queryFrame() }
         } catch (error: TuyaProtocolException) {
             fail(error.message ?: "Protocol error", keyRejected = true)
@@ -130,6 +134,26 @@ class TuyaClient(
             }
         } catch (error: Exception) {
             if (socket != null) fail(error.message ?: "Connection lost")
+        }
+    }
+
+    private suspend fun retryInitialStatus() {
+        for (wait in listOf(300L, 900L, 2_000L)) {
+            delay(wait)
+            val status = dps.value
+            val complete = when (WorkMode.fromWire(status[Dp.WORK_MODE]?.content)) {
+                WorkMode.WHITE -> Dp.BRIGHTNESS in status
+                WorkMode.COLOUR -> Dp.COLOUR in status
+                WorkMode.SCENE, WorkMode.MUSIC -> true
+                null -> false
+            }
+            if (complete && Dp.SWITCH in status) return
+            if (state.value != ConnectionState.Connected) return
+            try {
+                refresh()
+            } catch (_: IOException) {
+                return
+            }
         }
     }
 

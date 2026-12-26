@@ -31,7 +31,7 @@ class ClientLoopbackTest {
     }
 
     /** Accepts one connection, completes the handshake, then answers queries and echoes writes as status pushes. */
-    private fun fakeLight(server: ServerSocket, initial: Map<String, JsonPrimitive>, acceptKey: String = key) = thread(isDaemon = true) {
+    private fun fakeLight(server: ServerSocket, initial: Map<String, JsonPrimitive>, acceptKey: String = key, dropFirstQuery: Boolean = false) = thread(isDaemon = true) {
         server.accept().use { socket ->
             val input = DataInputStream(socket.getInputStream())
             val out = socket.getOutputStream()
@@ -44,11 +44,16 @@ class ClientLoopbackTest {
             val mixed = ByteArray(16) { (localNonce[it].toInt() xor remoteNonce[it].toInt()).toByte() }
             val session = Crypto.gcmEncrypt(deviceKey, localNonce.copyOfRange(0, 12), mixed).copyOfRange(0, 16)
             val state = initial.toMutableMap()
+            var skipQuery = dropFirstQuery
             var seq = 10
             while (true) {
                 val frame = try { FrameCodec.unpack6699(readFrame(input), session, Retcode.ABSENT) } catch (_: Exception) { return@use }
                 when (frame.cmd) {
                     Commands.DP_QUERY_NEW -> {
+                        if (skipQuery) {
+                            skipQuery = false
+                            continue
+                        }
                         val body = """{"dps":${JsonObject(state)}}""".toByteArray()
                         out.write(FrameCodec.pack6699(seq++, Commands.DP_QUERY_NEW, body, session, iv(), retcode = 0))
                     }
@@ -79,6 +84,21 @@ class ClientLoopbackTest {
                 assertEquals(LightState(on = false, brightness = 500), LightState.from(client.dps.value))
             }
             client.close()
+        }
+    }
+
+    @Test
+    fun `retries a missing initial status without changing brightness`() = runBlocking {
+        ServerSocket(0, 5, java.net.InetAddress.getLoopbackAddress()).use { server ->
+            val state = mapOf("20" to JsonPrimitive(true), "21" to JsonPrimitive("white"), "22" to JsonPrimitive(270))
+            fakeLight(server, state, dropFirstQuery = true)
+            val client = TuyaClient(server.inetAddress.hostAddress, TuyaProtocol("bf00", key, ProtocolVersion.V35), this, port = server.localPort)
+            try {
+                client.connect()
+                assertEquals(state, withTimeout(3_000) { client.dps.first { it.isNotEmpty() } })
+            } finally {
+                client.close()
+            }
         }
     }
 
