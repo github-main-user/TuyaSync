@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +60,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.sin
+
+interface Feedback {
+    fun click(toggleTo: Boolean? = null)
+    fun slider(): (Float, Float) -> Unit
+}
+
+val LocalFeedback = staticCompositionLocalOf<Feedback?> { null }
 
 fun rgb(r: Int, g: Int, b: Int): Color = Color(r.coerceIn(0, 255), g.coerceIn(0, 255), b.coerceIn(0, 255))
 
@@ -154,25 +162,37 @@ fun Track(
     val shown = if (drag >= 0f) drag else value.coerceIn(0f, 1f)
     val change by rememberUpdatedState(onChange)
     val release by rememberUpdatedState(onRelease)
+    val feedback = LocalFeedback.current
     val radius = height / 2
     Box(
         modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(radius))
             .semantics { contentDescription = "$label ${text ?: ""}" }
-            .pointerInput(enabled) {
+            .pointerInput(enabled, feedback) {
                 if (!enabled) return@pointerInput
                 val inset = size.height / 2f
                 fun at(x: Float) = ((x - inset) / (size.width - inset * 2)).coerceIn(0f, 1f)
-                detectTapGestures { o -> val v = at(o.x); change(v); release(v) }
+                detectTapGestures { o ->
+                    val v = at(o.x)
+                    feedback?.click()
+                    change(v)
+                    release(v)
+                }
             }
-            .pointerInput(enabled) {
+            .pointerInput(enabled, feedback) {
                 if (!enabled) return@pointerInput
                 val inset = size.height / 2f
                 fun at(x: Float) = ((x - inset) / (size.width - inset * 2)).coerceIn(0f, 1f)
+                var pulse: ((Float, Float) -> Unit)? = null
+                fun move(x: Float) {
+                    drag = at(x)
+                    pulse?.invoke(drag, size.width - inset * 2)
+                    change(drag)
+                }
                 detectHorizontalDragGestures(
-                    onDragStart = { o -> drag = at(o.x); change(drag) },
+                    onDragStart = { o -> pulse = feedback?.slider(); move(o.x) },
                     onDragEnd = { val v = drag; drag = -1f; release(v) },
                     onDragCancel = { val v = drag; drag = -1f; release(v) },
-                ) { change, _ -> drag = at(change.position.x); change(drag) }
+                ) { event, _ -> move(event.position.x) }
             },
     ) {
         Canvas(Modifier.fillMaxSize()) {
@@ -229,7 +249,7 @@ fun PowerKnob(on: Boolean, glow: Color, onClick: () -> Unit, size: Dp = 64.dp) {
     Box(
         Modifier.size(size)
             .semantics { contentDescription = if (on) "Turn off" else "Turn on" }
-            .pressable(Role.Button, onClick),
+            .pressable(Role.Switch, onClick, toggleTo = !on),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) {
@@ -252,15 +272,24 @@ fun RoundButton(glyph: G, onClick: () -> Unit, description: String, size: Dp = 4
 }
 
 @OptIn(ExperimentalFoundationApi::class)
-fun Modifier.pressable(role: Role, onClick: () -> Unit, enabled: Boolean = true, onLongClick: (() -> Unit)? = null): Modifier =
-    this.combinedClickable(
-        interactionSource = MutableInteractionSource(),
+@Composable
+fun Modifier.pressable(
+    role: Role,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
+    toggleTo: Boolean? = null,
+): Modifier {
+    val feedback = LocalFeedback.current
+    return this.combinedClickable(
+        interactionSource = remember { MutableInteractionSource() },
         indication = null,
         enabled = enabled,
         role = role,
         onLongClick = onLongClick,
-        onClick = onClick,
+        onClick = { feedback?.click(toggleTo); onClick() },
     )
+}
 
 enum class Tab(val label: String, val glyph: G) {
     White("White", G.Bulb), Colour("Colour", G.Drop), Scenes("Scenes", G.Sparkle),
@@ -415,7 +444,7 @@ fun LiveButton(live: Boolean, glyph: G, text: String, onClick: () -> Unit, modif
     Row(
         modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(30.dp)).background(bg)
             .semantics { contentDescription = if (live) "Stop" else text }
-            .pressable(Role.Button, onClick),
+            .pressable(Role.Switch, onClick, toggleTo = !live),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -430,7 +459,7 @@ fun LiveButton(live: Boolean, glyph: G, text: String, onClick: () -> Unit, modif
 fun IconToggle(glyph: G, on: Boolean, onClick: () -> Unit, description: String, size: Dp = 52.dp) {
     val bg by animateColorAsState(if (on) Ink.On else Ink.Surface2, label = "toggle")
     Box(
-        Modifier.size(size).clip(CircleShape).background(bg).semantics { contentDescription = description }.pressable(Role.Switch, onClick),
+        Modifier.size(size).clip(CircleShape).background(bg).semantics { contentDescription = description }.pressable(Role.Switch, onClick, toggleTo = !on),
         contentAlignment = Alignment.Center,
     ) { Glyph(glyph, if (on) Ink.OnText else Ink.Text2, size * 0.44f) }
 }

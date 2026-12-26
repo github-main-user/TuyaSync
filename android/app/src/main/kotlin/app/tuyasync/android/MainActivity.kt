@@ -7,7 +7,11 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.lifecycleScope
+import app.tuyasync.android.ui.LocalFeedback
 import app.tuyasync.android.ui.TuyaSyncTheme
 import kotlinx.coroutines.launch
 
@@ -21,7 +25,13 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
-        setContent { TuyaSyncTheme { AppRoot(viewModel) } }
+        setContent {
+            val view = LocalView.current
+            val feedback = remember(view) { TouchFeedback(view) }
+            CompositionLocalProvider(LocalFeedback provides feedback) {
+                TuyaSyncTheme { AppRoot(viewModel) }
+            }
+        }
         if (savedInstanceState == null) handle(intent)
     }
 

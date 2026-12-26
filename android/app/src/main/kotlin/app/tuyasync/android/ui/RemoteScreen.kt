@@ -213,7 +213,7 @@ fun RemoteScreen(state: RemoteState, act: RemoteActions) {
 
         // The light. Tap it to switch it on or off.
         Box(
-            Modifier.fillMaxWidth().height(150.dp).pressable(Role.Switch, { act.power(!on) }),
+            Modifier.fillMaxWidth().height(150.dp).pressable(Role.Switch, { act.power(!on) }, toggleTo = !on),
             contentAlignment = Alignment.Center,
         ) {
             Batten(colours, level, on, moving = state.light.mode == WorkMode.SCENE, modifier = Modifier.fillMaxSize())
