@@ -16,6 +16,9 @@ object MusicPalettes {
     const val DEFAULT = "Full Spectrum"
 }
 
+/** The phone's music mode follows one of these signals. */
+enum class MusicMode(val label: String) { BEAT("Beat"), MELODY("Melody") }
+
 /** What one audio frame turns into: the colour to show at full strength, its level 0..1, and whether it was a beat. */
 data class MusicFrame(val r: Int, val g: Int, val b: Int, val level: Double, val beat: Boolean, val energy: Double)
 

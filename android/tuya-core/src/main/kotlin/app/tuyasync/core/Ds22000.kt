@@ -196,6 +196,9 @@ object Ds22000 {
     fun live(r: Int, g: Int, b: Int, gradient: Boolean = true): Map<String, JsonElement> =
         mapOf(Dp.CONTROL to JsonPrimitive(controlData(r, g, b, gradient)))
 
+    fun liveWhite(brightness: Int, temperature: Int): Map<String, JsonElement> =
+        mapOf(Dp.CONTROL to JsonPrimitive(controlData(Hsv(0, 0, 0), brightness.coerceAtLeast(MIN_BRIGHTNESS), temperature)))
+
     fun countdown(seconds: Int): Map<String, JsonElement> = mapOf(Dp.COUNTDOWN to JsonPrimitive(seconds.coerceIn(0, 86_400)))
 
     /**
