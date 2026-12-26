@@ -20,6 +20,19 @@ class ModelTest {
     }
 
     @Test
+    fun `returning to a pure colour clears both white fields at the same RGB brightness`() {
+        val pure = ColourPreset(120, 1000, 0)
+        val mixed = pure.copy(whiteMix = 10)
+        val writes = listOf(pure, mixed, pure).map { preset ->
+            Ds22000.colour(preset.colourAt(640), preset.whiteMix)
+        }
+        assertEquals(writes.first(), writes.last())
+        assertEquals(JsonPrimitive("0007803e80280000a01f4"), writes[1][Dp.CONTROL])
+        assertEquals(JsonPrimitive("0007803e8028000000000"), writes.last()[Dp.CONTROL])
+        assertEquals(JsonPrimitive("007803e80280"), writes.last()[Dp.COLOUR])
+    }
+
+    @Test
     fun `white slider changes channels exactly at one percent`() {
         val minimum = WhitePreset.fromPosition(0f, 1000)
         assertEquals("0.01%", minimum.label)

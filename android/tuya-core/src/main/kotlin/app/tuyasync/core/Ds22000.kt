@@ -171,10 +171,15 @@ object Ds22000 {
         Dp.COLOUR_TEMP to JsonPrimitive(colourTemp.coerceIn(0, MAX_LEVEL)),
     )
 
-    fun colour(hsv: Hsv): Map<String, JsonElement> = mapOf(
-        Dp.WORK_MODE to JsonPrimitive(WorkMode.COLOUR.wire),
-        Dp.COLOUR to JsonPrimitive(hsv.copy(value = hsv.value.coerceIn(MIN_BRIGHTNESS, MAX_LEVEL)).encode()),
-    )
+    fun colour(hsv: Hsv, whiteMix: Int? = null): Map<String, JsonElement> = buildMap {
+        val rgb = hsv.copy(value = hsv.value.coerceIn(MIN_BRIGHTNESS, MAX_LEVEL))
+        put(Dp.WORK_MODE, JsonPrimitive(WorkMode.COLOUR.wire))
+        put(Dp.COLOUR, JsonPrimitive(rgb.encode()))
+        if (whiteMix != null) {
+            val temperature = if (whiteMix > 0) 500 else 0
+            put(Dp.CONTROL, JsonPrimitive(controlData(rgb, whiteMix, temperature)))
+        }
+    }
 
     fun workMode(mode: WorkMode): Map<String, JsonElement> = mapOf(Dp.WORK_MODE to JsonPrimitive(mode.wire))
 

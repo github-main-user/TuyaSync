@@ -350,7 +350,9 @@ private fun ColourPanel(state: RemoteState, act: RemoteActions) {
         )
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             PresetHues.forEach { h ->
-                Swatch(Color.hsv(h.toFloat(), 1f, 1f), colourMode && c.saturation > 900 && kotlin.math.abs(c.hue - h) < 4, { act.colour(Hsv(h, 1000, c.value)) }, description = "Hue $h")
+                val preset = ColourPreset(h, 1000, 0)
+                val selected = colourMode && state.whiteMix == 0 && c.saturation > 900 && kotlin.math.abs(c.hue - h) < 4
+                Swatch(Color.hsv(h.toFloat(), 1f, 1f), selected, { act.applyColour(preset) }, description = "Hue $h")
             }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {

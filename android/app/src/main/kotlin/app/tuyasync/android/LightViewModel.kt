@@ -211,19 +211,15 @@ class LightViewModel(application: Application) : AndroidViewModel(application) {
         if (done) prefs.whiteMix = level
         if (_whiteMix.value == level && _light.value.mode == WorkMode.COLOUR) return
         _whiteMix.value = level
-        setColour(_light.value.colour, resetMix = level == 0)
+        setColour(_light.value.colour)
     }
 
-    fun setColour(hsv: Hsv, resetMix: Boolean = false) {
+    fun setColour(hsv: Hsv) {
         touch()
         stopLive()
         prefs.rememberDimWhite(null, hsv)
         _light.update { it.copy(on = true, mode = WorkMode.COLOUR, colour = hsv, dimPercent = null) }
-        val white = whiteMix.value
-        val mix = if (white > 0 || resetMix) {
-            mapOf(Dp.CONTROL to JsonPrimitive(Ds22000.controlData(hsv, white, 500)))
-        } else emptyMap()
-        outbox.trySend(Ds22000.power(true) + Ds22000.colour(hsv) + mix)
+        outbox.trySend(Ds22000.power(true) + Ds22000.colour(hsv, whiteMix.value))
     }
 
     fun saveColour() {
@@ -235,7 +231,7 @@ class LightViewModel(application: Application) : AndroidViewModel(application) {
     fun applyColour(preset: ColourPreset) {
         _whiteMix.value = preset.whiteMix
         prefs.whiteMix = preset.whiteMix
-        setColour(preset.colourAt(_light.value.colour.value), resetMix = preset.whiteMix == 0)
+        setColour(preset.colourAt(_light.value.colour.value))
     }
 
     fun removeSaved(preset: ColourPreset) {
