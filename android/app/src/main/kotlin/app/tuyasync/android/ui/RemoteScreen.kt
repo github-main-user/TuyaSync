@@ -166,6 +166,7 @@ fun RemoteState.picture(): Pair<List<Color>, Float> {
 
 fun RemoteState.level(): Float = when {
     live.tab != null -> live.level
+    light.mode == null -> 0f
     light.mode == WorkMode.SCENE -> sceneLevel / 1000f
     light.mode == WorkMode.COLOUR -> light.colour.value / 1000f
     else -> light.white.position
@@ -267,6 +268,7 @@ fun RemoteScreen(state: RemoteState, act: RemoteActions) {
                 glyph = G.Sun,
                 text = when {
                     musicMax -> "Max ${music.maximum / 10}%"
+                    state.live.tab == null && state.light.mode == null -> "…"
                     white && preset.rgbPercent != null -> "RGB · ${preset.label}"
                     white -> preset.label
                     else -> "${(bright * 100).roundToInt().coerceAtLeast(1)}%"

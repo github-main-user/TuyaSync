@@ -24,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -40,7 +41,7 @@ class LightViewModel(application: Application) : AndroidViewModel(application) {
     val connection: StateFlow<ConnectionState> = repository.connection
     val dps: StateFlow<Map<String, JsonPrimitive>> = repository.dps
 
-    private val _light = MutableStateFlow(LightState())
+    private val _light = MutableStateFlow((prefs.lastLight ?: LightState()).copy(on = repository.power.value == true))
     /** The light as shown: the device's state, with the user's latest moves applied immediately. */
     val light: StateFlow<LightState> = _light.asStateFlow()
 
@@ -85,14 +86,22 @@ class LightViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
+            light.collectLatest { state ->
+                if (state.mode == null) return@collectLatest
+                delay(250)
+                prefs.lastLight = state
+            }
+        }
+        viewModelScope.launch {
             repository.dps.collect { dps ->
+                if (dps.isEmpty()) return@collect
                 // Ignore echoes for a moment after the user touches a control, so sliders don't jump back.
                 if (SystemClock.elapsedRealtime() - lastTouch > 800) {
-                    val reported = LightState.from(dps)
+                    val reported = LightState.from(dps, _light.value)
                     val dim = prefs.dimWhite
                     _light.value = if (dim == null) reported else reported.restoreDimWhite(dim, prefs.previousColour)
                 }
-                if (_tab.value == null && dps.isNotEmpty()) selectTab(Live.status.value.mode?.let(::tabFor) ?: tabFor(_light.value.mode))
+                if (_tab.value == null && Dp.WORK_MODE in dps) selectTab(Live.status.value.mode?.let(::tabFor) ?: tabFor(_light.value.mode))
             }
         }
         viewModelScope.launch {
@@ -111,7 +120,7 @@ class LightViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun tabFor(mode: WorkMode?): Tab = when (mode) {
+    fun tabFor(mode: WorkMode?): Tab = when (mode) {
         WorkMode.COLOUR -> Tab.Colour
         WorkMode.SCENE -> Tab.Scenes
         WorkMode.MUSIC -> Tab.Music
@@ -132,6 +141,7 @@ class LightViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun offScreen() {
+        if (_light.value.mode != null) prefs.lastLight = _light.value
         watchArt(false)
         repository.release(5_000)
     }
@@ -187,6 +197,7 @@ class LightViewModel(application: Application) : AndroidViewModel(application) {
             WorkMode.COLOUR -> setColour(state.colour.copy(value = level))
             else -> setWhite(WhitePreset.fromPosition(fraction, state.colourTemp))
         }
+        if (done) prefs.lastLight = _light.value
     }
 
     fun setTemperature(fraction: Float) = setWhite(_light.value.white.copy(temperature = (fraction * 1000).roundToInt()))

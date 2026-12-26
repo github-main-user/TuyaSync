@@ -3,6 +3,7 @@ package app.tuyasync.android
 import android.content.Context
 import app.tuyasync.core.ColourPreset
 import app.tuyasync.core.Hsv
+import app.tuyasync.core.LightState
 import app.tuyasync.core.MusicMode
 import app.tuyasync.core.ScenePreset
 import app.tuyasync.core.SceneStop
@@ -24,6 +25,23 @@ import kotlinx.serialization.json.put
 /** The phone's own choices: saved colours, scenes, and how each live mode behaves. */
 class Prefs(context: Context) {
     private val prefs = context.getSharedPreferences("tuyasync", Context.MODE_PRIVATE)
+
+    var lastPower: Boolean?
+        get() = if (prefs.contains("lastPower")) prefs.getBoolean("lastPower", false) else lastLight?.on
+        set(value) {
+            val edit = prefs.edit()
+            if (value == null) edit.remove("lastPower") else edit.putBoolean("lastPower", value)
+            edit.apply()
+        }
+
+    var lastLight: LightState?
+        get() = prefs.getString("lastLight", null)?.let {
+            runCatching { Json.decodeFromString<LightState>(it) }.getOrNull()
+        }
+        set(value) {
+            val snapshot = value?.let { Json.encodeToString(it.copy(countdownSeconds = 0)) }
+            prefs.edit().putString("lastLight", snapshot).apply()
+        }
 
     var whiteMix: Int
         get() = prefs.getInt("whiteMix", 0)

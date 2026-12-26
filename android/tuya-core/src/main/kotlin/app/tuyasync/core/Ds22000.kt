@@ -1,5 +1,6 @@
 package app.tuyasync.core
 
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -30,6 +31,7 @@ object Dp {
     )
 }
 
+@Serializable
 enum class WorkMode(val wire: String) {
     WHITE("white"), COLOUR("colour"), SCENE("scene"), MUSIC("music");
 
@@ -82,6 +84,7 @@ data class WhitePreset(val brightness: Int, val temperature: Int, val rgbPercent
 }
 
 /** Hue 0..360, saturation and value 0..1000, as the light stores them. */
+@Serializable
 data class Hsv(val hue: Int, val saturation: Int, val value: Int) {
     fun encode(): String = "%04x%04x%04x".format(hue.coerceIn(0, 360), saturation.coerceIn(0, 1000), value.coerceIn(0, 1000))
 
@@ -123,6 +126,7 @@ data class Hsv(val hue: Int, val saturation: Int, val value: Int) {
 }
 
 /** What the app shows, read from the light's data points. */
+@Serializable
 data class LightState(
     val on: Boolean = false,
     val mode: WorkMode? = null,
@@ -144,15 +148,16 @@ data class LightState(
         } else this
 
     companion object {
-        fun from(dps: Map<String, JsonPrimitive>): LightState {
-            val base = LightState()
-            return LightState(
+        fun from(dps: Map<String, JsonPrimitive>, base: LightState = LightState()): LightState {
+            val mode = WorkMode.fromWire(dps[Dp.WORK_MODE]?.content)
+            return base.copy(
                 on = dps[Dp.SWITCH]?.booleanOrNull ?: base.on,
-                mode = WorkMode.fromWire(dps[Dp.WORK_MODE]?.content),
+                mode = mode ?: base.mode,
                 brightness = dps[Dp.BRIGHTNESS]?.intOrNull ?: base.brightness,
                 colourTemp = dps[Dp.COLOUR_TEMP]?.intOrNull ?: base.colourTemp,
                 colour = dps[Dp.COLOUR]?.content?.let(Hsv::decode) ?: base.colour,
                 countdownSeconds = dps[Dp.COUNTDOWN]?.intOrNull ?: base.countdownSeconds,
+                dimPercent = if (mode != null || Dp.BRIGHTNESS in dps) null else base.dimPercent,
             )
         }
     }

@@ -174,7 +174,7 @@ fun AppRoot(viewModel: LightViewModel) {
                 name = current.name,
                 connection = connection,
                 light = light,
-                tab = tab ?: Tab.White,
+                tab = tab ?: liveTab ?: viewModel.tabFor(light.mode),
                 saved = saved,
                 whitePresets = whitePresets,
                 whiteMix = whiteMix,

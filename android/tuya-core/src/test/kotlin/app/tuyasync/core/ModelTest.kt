@@ -1,11 +1,23 @@
 package app.tuyasync.core
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class ModelTest {
+    @Test
+    fun `restart keeps cached brightness until the lamp reports a new level`() {
+        val saved = LightState(true, WorkMode.COLOUR, 280, 320, Hsv(240, 870, 160))
+        val cached = Json.decodeFromString<LightState>(Json.encodeToString(saved))
+        assertEquals(saved, LightState.from(emptyMap(), cached))
+        val off = LightState.from(mapOf(Dp.SWITCH to JsonPrimitive(false)), cached)
+        assertEquals(saved.copy(on = false), off)
+        val fresh = LightState.from(mapOf(Dp.WORK_MODE to JsonPrimitive("white"), Dp.BRIGHTNESS to JsonPrimitive(410)), off)
+        assertEquals(off.copy(mode = WorkMode.WHITE, brightness = 410), fresh)
+    }
+
     @Test
     fun `saved colours keep white independently of RGB brightness`() {
         val green = Hsv(120, 1000, 640)

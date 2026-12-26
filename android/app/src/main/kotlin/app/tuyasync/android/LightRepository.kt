@@ -2,6 +2,7 @@ package app.tuyasync.android
 
 import app.tuyasync.core.ConnectionState
 import app.tuyasync.core.DiscoveredDevice
+import app.tuyasync.core.Dp
 import app.tuyasync.core.LightProfile
 import app.tuyasync.core.ProtocolVersion
 import app.tuyasync.core.TuyaClient
@@ -23,12 +24,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 
 /**
  * Owns the saved light and its connection. While started, it keeps one connection open, rediscovers the light's IP
  * on the Wi-Fi when the connection drops, and backs off between attempts.
  */
-class LightRepository(private val store: ProfileStore, private val discovery: LanDiscovery) {
+class LightRepository(private val store: ProfileStore, private val discovery: LanDiscovery, private val prefs: Prefs) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private val _profile = MutableStateFlow(store.load())
@@ -39,6 +41,9 @@ class LightRepository(private val store: ProfileStore, private val discovery: La
 
     private val _dps = MutableStateFlow<Map<String, JsonPrimitive>>(emptyMap())
     val dps: StateFlow<Map<String, JsonPrimitive>> = _dps.asStateFlow()
+
+    private val _power = MutableStateFlow(prefs.lastPower)
+    val power = _power.asStateFlow()
 
     private var client: TuyaClient? = null
     private var session: Job? = null
@@ -79,7 +84,7 @@ class LightRepository(private val store: ProfileStore, private val discovery: La
     fun send(vararg writes: Map<String, JsonElement>) {
         scope.launch {
             if (_connection.value is ConnectionState.Connected && client != null) {
-                writes.forEach { runCatching { client?.set(it) }; delay(60) }
+                writes.forEach { set(it); delay(60) }
             } else {
                 synchronized(pending) { pending.addAll(writes) }
                 acquire()
@@ -91,7 +96,7 @@ class LightRepository(private val store: ProfileStore, private val discovery: La
     private suspend fun flush() {
         while (true) {
             val next = synchronized(pending) { pending.removeFirstOrNull() } ?: return
-            runCatching { client?.set(next) }
+            set(next)
             delay(60)
         }
     }
@@ -99,6 +104,7 @@ class LightRepository(private val store: ProfileStore, private val discovery: La
     @Synchronized
     fun save(profile: LightProfile) {
         stop()
+        if (profile.deviceId != _profile.value?.deviceId) clearSnapshot()
         store.save(profile)
         _profile.value = profile
         _dps.value = emptyMap()
@@ -124,6 +130,7 @@ class LightRepository(private val store: ProfileStore, private val discovery: La
     @Synchronized
     fun forget() {
         stop()
+        clearSnapshot()
         store.clear()
         _profile.value = null
         _dps.value = emptyMap()
@@ -147,8 +154,25 @@ class LightRepository(private val store: ProfileStore, private val discovery: La
         start()
     }
 
-    suspend fun set(dps: Map<String, JsonElement>) {
-        runCatching { client?.set(dps) }
+    private fun clearSnapshot() {
+        _power.value = null
+        prefs.lastPower = null
+        prefs.lastLight = null
+    }
+
+    @Synchronized
+    private fun rememberPower(source: TuyaClient, value: JsonElement?) {
+        val on = (value as? JsonPrimitive)?.booleanOrNull ?: return
+        if (source !== client || on == _power.value) return
+        _power.value = on
+        prefs.lastPower = on
+    }
+
+    suspend fun set(dps: Map<String, JsonElement>): Boolean {
+        val source = client ?: return false
+        if (runCatching { source.set(dps) }.isFailure) return false
+        rememberPower(source, dps[Dp.SWITCH])
+        return true
     }
 
     suspend fun refresh() {
@@ -173,7 +197,12 @@ class LightRepository(private val store: ProfileStore, private val discovery: La
             val client = TuyaClient(profile.ipAddress, TuyaProtocol(profile.deviceId, profile.localKey, profile.version), scope)
             this.client = client
             val mirror = scope.launch {
-                launch { client.dps.collect { _dps.value = it } }
+                launch {
+                    client.dps.collect { status ->
+                        _dps.value = status
+                        rememberPower(client, status[Dp.SWITCH])
+                    }
+                }
                 client.state.collect { _connection.value = it }
             }
             try {
