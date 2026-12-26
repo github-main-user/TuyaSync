@@ -5,14 +5,19 @@ import android.app.Activity
 import android.media.projection.MediaProjectionManager
 import android.app.StatusBarManager
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.service.quicksettings.TileService
 import android.widget.Toast
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.core.util.Consumer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tuyasync.android.ui.AlbumUi
 import app.tuyasync.android.ui.LiveUi
@@ -135,6 +141,14 @@ fun AppRoot(viewModel: LightViewModel) {
             ),
         )
         settings -> {
+            val activity = LocalActivity.current as ComponentActivity
+            DisposableEffect(activity) {
+                val listener = Consumer<Intent> {
+                    if (it.action == TileService.ACTION_QS_TILE_PREFERENCES) settings = false
+                }
+                activity.addOnNewIntentListener(listener)
+                onDispose { activity.removeOnNewIntentListener(listener) }
+            }
             BackHandler { settings = false }
             SettingsScreen(
                 current, connection, dps.mapValues { it.value.content },
