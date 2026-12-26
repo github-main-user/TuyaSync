@@ -56,10 +56,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.tuyasync.core.Hsv
+import app.tuyasync.core.MusicMode
+import app.tuyasync.core.MusicSpectrum
 import app.tuyasync.core.ScenePreset
 import app.tuyasync.core.SceneStop
 import app.tuyasync.core.ScreenResponse
 import app.tuyasync.core.ScreenStyle
+import app.tuyasync.core.WhiteMusic
 import app.tuyasync.core.WorkMode
 import kotlin.math.roundToInt
 
@@ -275,34 +278,21 @@ internal fun ScreenPanel(state: RemoteState, act: RemoteActions) {
 internal fun MusicPanel(state: RemoteState, act: RemoteActions) {
     val music = state.music
     val listening = state.live.tab == Tab.Music
-    val palette = music.palettes[music.palette] ?: listOf(Ink.On)
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.fillMaxWidth().height(92.dp).clip(RoundedCornerShape(22.dp)).background(Ink.Surface).padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Canvas(Modifier.fillMaxSize()) {
-                val n = 24
-                val gap = 4.dp.toPx()
-                val bw = (size.width - gap * (n - 1)) / n
-                for (i in 0 until n) {
-                    val level = if (listening) state.live.levels.getOrElse(i) { 0f } else 0f
-                    val h = maxOf(bw, level * size.height)
-                    val colour = if (listening) colourAt(palette, i / n.toFloat()) else Ink.Raised
-                    drawRoundRect(colour, Offset(i * (bw + gap), (size.height - h) / 2), Size(bw, h), CornerRadius(bw / 2))
+    val white = music.white
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                MusicMode.entries.forEach { mode ->
+                    Pill(mode.label, mode == white.mode, { act.whiteMusic(white.copy(mode = mode)) })
+                }
+                Spacer(Modifier.weight(1f))
+                if (listening && state.live.whiteLevel != null) {
+                    Text("${(state.live.whiteLevel / 10f).roundToInt()}%", style = MaterialTheme.typography.titleMedium, color = Ink.Text)
                 }
             }
+            Spectrum(music, if (listening) state.live.levels else emptyList())
+            WhiteMusicControls(white, act.whiteMusic)
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            music.palettes.forEach { (name, colours) ->
-                val selected = name == music.palette
-                Box(
-                    Modifier.size(78.dp, 46.dp).clip(RoundedCornerShape(16.dp)).background(if (selected) Ink.On else Ink.Surface2)
-                        .semantics { contentDescription = name }
-                        .pressable(Role.Button, { act.palette(name) }).padding(5.dp),
-                ) {
-                    Canvas(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp))) { drawRect(Brush.horizontalGradient(colours)) }
-                }
-            }
-        }
-        Spacer(Modifier.weight(1f))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (music.phoneAudioSupported) {
                 // Where the sound comes from: the room, or the phone itself.
@@ -314,6 +304,65 @@ internal fun MusicPanel(state: RemoteState, act: RemoteActions) {
             LiveButton(listening, if (music.phoneAudio) G.Phone else G.Mic, "Listen", { act.listen(!listening) }, Modifier.weight(1f))
         }
     }
+}
+
+@Composable
+private fun Spectrum(music: MusicUi, levels: List<Float>) {
+    val white = kelvin(music.white.temperature / 1000f)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Ink.Surface).padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(54.dp)) {
+            val step = size.width / MusicSpectrum.BARS
+            val width = step * 0.62f
+            repeat(MusicSpectrum.BARS) { i ->
+                val level = levels.getOrElse(i) { 0f }
+                val height = maxOf(width, level * size.height)
+                val colour = if (level == 0f) Ink.Raised else white
+                drawRoundRect(colour, Offset(i * step, size.height - height), Size(width, height), CornerRadius(width / 2))
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            listOf("20 Hz", "300", "1.1k", "4.2k", "16k").forEach {
+                Text(it, style = MaterialTheme.typography.labelSmall, color = Ink.Text2)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WhiteMusicControls(white: WhiteMusic, change: (WhiteMusic) -> Unit) {
+    Track(
+        white.temperature / 1000f, { change(white.copy(temperature = (it * 1000).roundToInt())) },
+        glyph = G.Thermo, gradient = kelvinBrush(), knobColour = ::kelvin, height = 42.dp, label = "Colour temperature",
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Track(
+            white.minimum / 1000f, { change(white.withMinimum(it)) }, Modifier.weight(1f),
+            glyph = G.Moon, text = "Min ${white.minimum / 10}%", height = 42.dp, label = "Minimum brightness",
+        )
+        Track(
+            white.maximum / 1000f, { change(white.withMaximum(it)) }, Modifier.weight(1f),
+            glyph = G.Sun, text = "Max ${white.maximum / 10}%", height = 42.dp, label = "Maximum brightness",
+        )
+    }
+    val sensitivity = when (white.mode) {
+        MusicMode.BEAT -> white.bass
+        MusicMode.MELODY -> white.melodyGain
+    }
+    val label = if (white.mode == MusicMode.BEAT) "Bass" else white.mode.label
+    Track(
+        sensitivity / 200f, {
+            val gain = (it * 200).roundToInt()
+            change(when (white.mode) {
+                MusicMode.BEAT -> white.copy(bass = gain)
+                MusicMode.MELODY -> white.copy(melodyGain = gain)
+            })
+        },
+        glyph = G.Wave, text = "$label $sensitivity%", height = 42.dp, label = "$label sensitivity",
+    )
+    Track(
+        (white.decayMs - 80) / 520f, { change(white.copy(decayMs = 80 + (it * 52).roundToInt() * 10)) },
+        glyph = G.Timer, text = "Decay ${white.decayMs} ms", height = 42.dp, label = "Decay",
+    )
 }
 
 // ---------------------------------------------------------------------------------------------------------- album

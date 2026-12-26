@@ -10,7 +10,6 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.unit.LayoutDirection
 import app.tuyasync.android.ui.AlbumUi
 import app.tuyasync.android.ui.LiveUi
-import app.tuyasync.android.ui.MusicUi
 import app.tuyasync.android.ui.ScreenUi
 import app.tuyasync.android.ui.RemoteActions
 import app.tuyasync.android.ui.RemoteScreen
@@ -30,7 +29,7 @@ import app.tuyasync.core.DiscoveredDevice
 import app.tuyasync.core.Hsv
 import app.tuyasync.core.LightProfile
 import app.tuyasync.core.LightState
-import app.tuyasync.core.MusicPalettes
+import app.tuyasync.core.MusicSpectrum
 import app.tuyasync.core.ScenePreset
 import app.tuyasync.core.SceneStop
 import app.tuyasync.core.Scenes
@@ -58,7 +57,6 @@ fun shot(dir: File, name: String, content: @Composable () -> Unit) {
 fun main(args: Array<String>) {
     val dir = File(args.firstOrNull() ?: "build/shots").apply { mkdirs() }
     val scenes = Scenes.BUILTIN.map { s -> SceneUi(s.name, s.stops.map { rgb(it.r, it.g, it.b) }) }
-    val palettes = MusicPalettes.ALL.mapValues { (_, c) -> c.map { rgb(it.first, it.second, it.third) } }
     val base = RemoteState(
         name = "Desk batten",
         connection = ConnectionState.Connected,
@@ -68,14 +66,13 @@ fun main(args: Array<String>) {
         scenes = scenes,
         playingScene = "Aurora",
         sceneLevel = 820,
-        music = MusicUi(palette = "Vaporwave", palettes = palettes),
     )
     val actions = RemoteActions()
     shot(dir, "android-white") { RemoteScreen(base, actions) }
     shot(dir, "android-colour") { RemoteScreen(base.copy(tab = Tab.Colour, light = base.light.copy(mode = WorkMode.COLOUR, colour = Hsv(330, 640, 860))), actions) }
-    val levels = List(24) { i -> (0.25f + 0.75f * abs(sin(i * 0.55f))).coerceIn(0f, 1f) }
+    val levels = List(MusicSpectrum.BARS) { i -> (0.25f + 0.75f * abs(sin(i * 0.55f))).coerceIn(0f, 1f) }
     shot(dir, "android-music") {
-        RemoteScreen(base.copy(tab = Tab.Music, light = base.light.copy(mode = WorkMode.COLOUR), live = LiveUi(Tab.Music, rgb(142, 45, 255), levels, 0.9f)), actions)
+        RemoteScreen(base.copy(tab = Tab.Music, live = LiveUi(Tab.Music, levels = levels, whiteLevel = 650)), actions)
     }
     shot(dir, "android-screen") {
         RemoteScreen(base.copy(tab = Tab.Screen, light = base.light.copy(mode = WorkMode.COLOUR), live = LiveUi(Tab.Screen, rgb(232, 60, 150), level = 0.85f)), actions)

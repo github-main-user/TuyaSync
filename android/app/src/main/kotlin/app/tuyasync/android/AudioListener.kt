@@ -8,9 +8,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.os.Build
-import android.os.SystemClock
-import app.tuyasync.core.MusicEngine
-import app.tuyasync.core.MusicFrame
+import app.tuyasync.core.MusicSpectrum
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -19,9 +17,13 @@ import kotlinx.coroutines.launch
 
 /**
  * Listens to the microphone, or to what the phone itself is playing (Android 10+, through a screen-capture grant),
- * and reports one [MusicFrame] per 40 ms of audio. Nothing is recorded or stored.
+ * and reports one frame per 40 ms of audio. Nothing is recorded or stored.
  */
-class AudioListener(private val scope: CoroutineScope, private val engine: MusicEngine, private val onFrame: (MusicFrame) -> Unit) {
+class AudioListener(
+    private val scope: CoroutineScope,
+    private val onError: (AudioListener) -> Unit = {},
+    private val onFrame: (ShortArray) -> Unit,
+) {
     private var job: Job? = null
 
     val running: Boolean get() = job?.isActive == true
@@ -29,7 +31,7 @@ class AudioListener(private val scope: CoroutineScope, private val engine: Music
     @SuppressLint("MissingPermission") // The app asks for RECORD_AUDIO before starting.
     fun start(projection: MediaProjection? = null): Boolean {
         if (running) return true
-        val rate = 22_050
+        val rate = MusicSpectrum.SAMPLE_RATE
         val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (min <= 0) return false
         val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build()
@@ -50,14 +52,24 @@ class AudioListener(private val scope: CoroutineScope, private val engine: Music
             return false
         }
         job = scope.launch(Dispatchers.Default) {
-            val buffer = ShortArray(882) // 40 ms
-            record.startRecording()
+            val buffer = ShortArray(MusicSpectrum.SAMPLES) // 40 ms
             try {
+                record.startRecording()
+                var offset = 0
                 while (isActive) {
-                    val count = record.read(buffer, 0, buffer.size)
-                    if (count > 0) onFrame(engine.process(buffer, count, SystemClock.elapsedRealtime()))
-                    else if (count < 0) break
+                    val count = record.read(buffer, offset, buffer.size - offset)
+                    if (count < 0) {
+                        if (isActive) onError(this@AudioListener)
+                        break
+                    }
+                    offset += count
+                    if (offset == buffer.size && isActive) {
+                        onFrame(buffer)
+                        offset = 0
+                    }
                 }
+            } catch (_: Exception) {
+                if (isActive) onError(this@AudioListener)
             } finally {
                 runCatching { record.stop() }
                 record.release()

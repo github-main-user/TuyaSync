@@ -1,15 +1,16 @@
 package app.tuyasync.android
 
 import android.graphics.Bitmap
-import app.tuyasync.core.MusicPalettes
 import app.tuyasync.core.ScreenResponse
 import app.tuyasync.core.ScreenSettings
 import app.tuyasync.core.ScreenStyle
+import app.tuyasync.core.WhiteMusic
+import app.tuyasync.core.WorkMode
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** The modes that stream colour to the light from the phone, as the desktop's Screen, Music and Album Art modes do. */
-enum class LiveMode { SCREEN, MUSIC, ALBUM }
+enum class LiveMode(val workMode: WorkMode) { SCREEN(WorkMode.COLOUR), MUSIC(WorkMode.WHITE), ALBUM(WorkMode.COLOUR) }
 
 enum class AudioSource { MIC, PHONE }
 
@@ -20,7 +21,7 @@ data class LiveSettings(
     val bars: Boolean = true,
     /** The ceiling for every live mode, 10..1000; the brightness track sets it. */
     val level: Int = 1000,
-    val palette: String = MusicPalettes.DEFAULT,
+    val whiteMusic: WhiteMusic = WhiteMusic(),
     val source: AudioSource = AudioSource.MIC,
     val artColours: Int = 2,
     val pulse: Boolean = false,
@@ -32,7 +33,8 @@ data class LiveStatus(
     val mode: LiveMode? = null,
     /** What the light is showing, at full strength (for the app's picture of it). */
     val colour: Triple<Int, Int, Int> = Triple(255, 255, 255),
-    val levels: List<Float> = List(24) { 0f },
+    val levels: List<Float> = emptyList(),
+    val whiteLevel: Int? = null,
 )
 
 /** What the phone is playing, from its media sessions. [palette] holds up to three colours from the artwork. */

@@ -3,11 +3,12 @@ package app.tuyasync.android
 import android.content.Context
 import app.tuyasync.core.ColourPreset
 import app.tuyasync.core.Hsv
-import app.tuyasync.core.MusicPalettes
+import app.tuyasync.core.MusicMode
 import app.tuyasync.core.ScenePreset
 import app.tuyasync.core.SceneStop
 import app.tuyasync.core.ScreenResponse
 import app.tuyasync.core.ScreenStyle
+import app.tuyasync.core.WhiteMusic
 import app.tuyasync.core.WhitePreset
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -74,10 +75,6 @@ class Prefs(context: Context) {
         get() = prefs.getInt("sceneLevel", 1000)
         set(value) = prefs.edit().putInt("sceneLevel", value).apply()
 
-    var palette: String
-        get() = prefs.getString("palette", MusicPalettes.DEFAULT)?.takeIf { it in MusicPalettes.ALL } ?: MusicPalettes.DEFAULT
-        set(value) = prefs.edit().putString("palette", value).apply()
-
     /** When the light's countdown should end, in wall-clock millis (the light only reports seconds left). */
     var timerEndsAt: Long
         get() = prefs.getLong("timerEnds", 0L)
@@ -89,14 +86,27 @@ class Prefs(context: Context) {
             response = enumOr(prefs.getString("screenResponse", null), ScreenResponse.BALANCED),
             bars = prefs.getBoolean("screenBars", true),
             level = prefs.getInt("liveLevel", 1000),
-            palette = palette,
+            whiteMusic = WhiteMusic(
+                mode = enumOr(prefs.getString("musicMode", null), MusicMode.MELODY),
+                melodyGain = prefs.getInt("musicMelodyGain", 100),
+                minimum = prefs.getInt("musicMinimum", 50),
+                maximum = prefs.getInt("musicMaximum", 1000),
+                temperature = prefs.getInt("musicTemperature", 400),
+                bass = prefs.getInt("musicBass", 100),
+                decayMs = prefs.getInt("musicDecay", 200),
+            ),
             source = enumOr(prefs.getString("musicSource", null), AudioSource.MIC),
             artColours = prefs.getInt("artColours", 2).coerceIn(1, 3),
             pulse = prefs.getBoolean("artPulse", false),
         )
         set(value) = prefs.edit()
+            .putString("musicMode", value.whiteMusic.mode.name)
+            .putInt("musicMelodyGain", value.whiteMusic.melodyGain)
+            .putInt("musicMinimum", value.whiteMusic.minimum).putInt("musicMaximum", value.whiteMusic.maximum)
+            .putInt("musicTemperature", value.whiteMusic.temperature).putInt("musicBass", value.whiteMusic.bass)
+            .putInt("musicDecay", value.whiteMusic.decayMs)
             .putString("screenStyle", value.style.name).putString("screenResponse", value.response.name)
-            .putBoolean("screenBars", value.bars).putInt("liveLevel", value.level).putString("palette", value.palette)
+            .putBoolean("screenBars", value.bars).putInt("liveLevel", value.level)
             .putString("musicSource", value.source.name).putInt("artColours", value.artColours).putBoolean("artPulse", value.pulse)
             .apply()
 

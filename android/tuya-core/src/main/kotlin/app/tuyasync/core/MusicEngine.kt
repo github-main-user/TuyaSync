@@ -4,18 +4,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
-/** Palettes the phone's music mode moves through; the same colours as the desktop app's music palettes. */
-object MusicPalettes {
-    val ALL: Map<String, List<Triple<Int, Int, Int>>> = linkedMapOf(
-        "Full Spectrum" to listOf(Triple(255, 25, 45), Triple(255, 175, 20), Triple(35, 225, 95), Triple(20, 180, 255), Triple(125, 55, 255), Triple(255, 35, 185)),
-        "Vaporwave" to listOf(Triple(255, 35, 165), Triple(142, 45, 255), Triple(38, 215, 255), Triple(95, 35, 210)),
-        "Aurora" to listOf(Triple(5, 95, 105), Triple(15, 210, 125), Triple(30, 225, 225), Triple(125, 75, 235)),
-        "Sunset" to listOf(Triple(255, 170, 35), Triple(255, 90, 35), Triple(245, 65, 105), Triple(150, 35, 180)),
-        "Cyberpunk" to listOf(Triple(15, 50, 225), Triple(130, 35, 255), Triple(255, 25, 155), Triple(25, 210, 255)),
-    )
-    const val DEFAULT = "Full Spectrum"
-}
-
 /** The phone's music mode follows one of these signals. */
 enum class MusicMode(val label: String) { BEAT("Beat"), MELODY("Melody") }
 
@@ -26,7 +14,7 @@ data class MusicFrame(val r: Int, val g: Int, val b: Int, val level: Double, val
  * Turns microphone audio into light: an adaptive loudness envelope drives brightness, and each beat steps to the next
  * palette colour. Pure Kotlin so it can be tested without a phone.
  */
-class MusicEngine(var palette: List<Triple<Int, Int, Int>> = MusicPalettes.ALL.getValue(MusicPalettes.DEFAULT)) {
+class MusicEngine(var palette: List<Triple<Int, Int, Int>>) {
     var minLevel = 0.12
     var maxLevel = 1.0
 

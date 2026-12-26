@@ -49,6 +49,7 @@ import app.tuyasync.core.LightState
 import app.tuyasync.core.ScenePreset
 import app.tuyasync.core.ScreenResponse
 import app.tuyasync.core.ScreenStyle
+import app.tuyasync.core.WhiteMusic
 import app.tuyasync.core.WorkMode
 import app.tuyasync.core.WhitePreset
 import kotlin.math.roundToInt
@@ -60,16 +61,16 @@ data class SceneUi(val name: String, val colours: List<Color>, val preset: Scene
 data class LiveUi(
     val tab: Tab? = null,
     val colour: Color = Color.White,
-    val levels: List<Float> = List(24) { 0f },
+    val levels: List<Float> = emptyList(),
     val level: Float = 1f,
+    val whiteLevel: Int? = null,
 )
 
 data class MusicUi(
-    val palette: String = "Full Spectrum",
-    val palettes: Map<String, List<Color>> = emptyMap(),
     /** Listen to what the phone plays instead of the microphone. */
     val phoneAudio: Boolean = false,
     val phoneAudioSupported: Boolean = true,
+    val white: WhiteMusic = WhiteMusic(),
 )
 
 data class ScreenUi(
@@ -123,7 +124,7 @@ class RemoteActions(
     val removeSaved: (ColourPreset) -> Unit = {},
     val playScene: (String) -> Unit = {},
     val listen: (Boolean) -> Unit = {},
-    val palette: (String) -> Unit = {},
+    val whiteMusic: (WhiteMusic) -> Unit = {},
     val phoneAudio: (Boolean) -> Unit = {},
     val screen: (Boolean) -> Unit = {},
     val screenStyle: (ScreenStyle) -> Unit = {},
@@ -154,6 +155,8 @@ fun Hsv.colour(): Color = Color.hsv(hue.coerceIn(0, 359).toFloat(), (saturation 
 fun RemoteState.picture(): Pair<List<Color>, Float> {
     val l = light
     return when {
+        live.tab == Tab.Music ->
+            listOf(kelvin(music.white.temperature / 1000f)) to (live.whiteLevel ?: music.white.minimum) / 1000f
         live.tab != null -> listOf(live.colour) to live.level
         l.mode == WorkMode.SCENE -> (scenes.firstOrNull { it.name == playingScene }?.colours ?: listOf(Ink.On)) to sceneLevel / 1000f
         l.mode == WorkMode.COLOUR -> listOf(l.colour.colour()) to l.colour.value / 1000f
@@ -250,23 +253,28 @@ fun RemoteScreen(state: RemoteState, act: RemoteActions) {
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             PowerKnob(on, brightest, { act.power(!on) }, 72.dp)
             HSpace(10.dp)
-            val bright = state.level()
-            val white = state.live.tab == null && state.light.mode == WorkMode.WHITE
+            val music = state.music.white
+            val musicMax = state.live.tab == Tab.Music
+            val bright = if (musicMax) music.maximum / 1000f else state.level()
+            val white = !musicMax && state.live.tab == null && state.light.mode == WorkMode.WHITE
             val preset = state.light.white
             Track(
                 value = bright,
-                onChange = { act.brightness(it, false) },
-                onRelease = { act.brightness(it, true) },
+                onChange = {
+                    if (musicMax) act.whiteMusic(music.withMaximum(it)) else act.brightness(it, false)
+                },
+                onRelease = { if (!musicMax) act.brightness(it, true) },
                 glyph = G.Sun,
                 text = when {
+                    musicMax -> "Max ${music.maximum / 10}%"
                     white && preset.rgbPercent != null -> "RGB · ${preset.label}"
                     white -> preset.label
                     else -> "${(bright * 100).roundToInt().coerceAtLeast(1)}%"
                 },
                 threshold = if (white) WhitePreset.CROSSOVER else null,
-                tint = if (on) brightest else Ink.Text3,
+                tint = if (musicMax) kelvin(music.temperature / 1000f) else if (on) brightest else Ink.Text3,
                 height = 64.dp,
-                label = "Brightness",
+                label = if (musicMax) "Maximum brightness" else "Brightness",
             )
         }
     }

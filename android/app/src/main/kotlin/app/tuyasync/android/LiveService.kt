@@ -23,9 +23,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import app.tuyasync.core.Ds22000
 import app.tuyasync.core.MusicEngine
-import app.tuyasync.core.MusicFrame
-import app.tuyasync.core.MusicPalettes
-import app.tuyasync.core.WorkMode
+import app.tuyasync.core.MusicSpectrum
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -44,12 +42,14 @@ import kotlin.math.abs
  * locked, streaming colour on DP 28 like the desktop app. A notification shows while it runs, with Stop.
  */
 class LiveService : Service() {
-    private data class Frame(val r: Int, val g: Int, val b: Int, val gradient: Boolean)
+    private sealed interface Frame {
+        data class Colour(val r: Int, val g: Int, val b: Int, val gradient: Boolean) : Frame
+        data class White(val brightness: Int, val temperature: Int) : Frame
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val main = Handler(Looper.getMainLooper())
     private val app get() = application as TuyaSyncApp
-    private val out = Channel<Frame>(Channel.CONFLATED)
 
     private var mode: LiveMode? = null
     private var holding = false
@@ -59,14 +59,9 @@ class LiveService : Service() {
     private var audio: AudioListener? = null
     private var engine: MusicEngine? = null
     private var work: Job? = null
-    private var lastLevels = 0L
+    private var albumJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
-
-    override fun onCreate() {
-        super.onCreate()
-        scope.launch { send() }
-    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -113,34 +108,35 @@ class LiveService : Service() {
 
         mode = next
         if (!holding) { app.repository.acquire(); holding = true }
-        app.repository.send(Ds22000.power(true), Ds22000.workMode(WorkMode.COLOUR))
+        app.repository.send(Ds22000.power(true) + Ds22000.workMode(next.workMode))
+        val frames = Channel<Frame>(Channel.CONFLATED)
         Live.status.value = LiveStatus(mode = next)
 
         val ok = when (next) {
-            LiveMode.SCREEN -> startScreen()
-            LiveMode.MUSIC -> startMusic(projection)
-            LiveMode.ALBUM -> startAlbum()
+            LiveMode.SCREEN -> startScreen(frames)
+            LiveMode.MUSIC -> startMusic(frames)
+            LiveMode.ALBUM -> startAlbum(frames)
         }
         if (!ok) return
         work = scope.launch {
+            launch { send(frames) }
             Live.settings.collect { s ->
                 screen?.analyzer?.settings = s.screen()
                 engine?.let { e ->
                     e.maxLevel = s.level / 1000.0
                     e.minLevel = 0.12 * e.maxLevel
-                    if (mode == LiveMode.MUSIC) e.palette = MusicPalettes.ALL[s.palette] ?: e.palette
                 }
             }
         }
     }
 
-    private fun startScreen(): Boolean {
+    private fun startScreen(frames: Channel<Frame>): Boolean {
         val p = projection ?: return false
         val capture = ScreenCapture(this, p) { frame ->
             val (r, g, b) = frame.smoothed.ints()
             Live.status.update { it.copy(colour = Triple(r, g, b)) }
             val (lr, lg, lb) = frame.light
-            out.trySend(Frame(lr, lg, lb, gradient = true))
+            frames.trySend(Frame.Colour(lr, lg, lb, gradient = true))
         }
         capture.analyzer.settings = Live.settings.value.screen()
         return try {
@@ -160,10 +156,17 @@ class LiveService : Service() {
         engine = it
     }
 
-    private fun startMusic(projection: MediaProjection?): Boolean {
-        val s = Live.settings.value
-        val e = musicEngine(MusicPalettes.ALL[s.palette] ?: MusicPalettes.ALL.getValue(MusicPalettes.DEFAULT))
-        val listener = AudioListener(scope, e) { frame -> onMusic(frame, e) }
+    private fun startMusic(frames: Channel<Frame>): Boolean {
+        val spectrum = MusicSpectrum()
+        val listener = AudioListener(
+            scope,
+            onError = { source -> main.post { if (audio === source) fail("Couldn’t process audio. Try restarting Music.") } },
+        ) { samples ->
+            val white = Live.settings.value.whiteMusic
+            val analysis = spectrum.process(samples, white)
+            Live.status.update { it.copy(levels = analysis.bars, whiteLevel = analysis.brightness) }
+            frames.trySend(Frame.White(analysis.brightness, white.temperature))
+        }
         if (!listener.start(projection)) {
             fail(if (projection != null) "Couldn't listen to the phone's audio" else "The microphone is busy")
             return false
@@ -172,26 +175,23 @@ class LiveService : Service() {
         return true
     }
 
-    private fun onMusic(frame: MusicFrame, e: MusicEngine) {
-        val now = SystemClock.elapsedRealtime()
-        if (now - lastLevels >= 40) {
-            lastLevels = now
-            Live.status.update { it.copy(colour = Triple(frame.r, frame.g, frame.b), levels = it.levels.drop(1) + frame.energy.toFloat()) }
-        }
+    private fun onAlbumPulse(samples: ShortArray, e: MusicEngine, frames: Channel<Frame>) {
+        val frame = e.process(samples, samples.size, SystemClock.elapsedRealtime())
+        Live.status.update { it.copy(colour = Triple(frame.r, frame.g, frame.b)) }
         val (r, g, b) = e.scaled(frame)
-        out.trySend(Frame(r, g, b, gradient = !frame.beat))
+        frames.trySend(Frame.Colour(r, g, b, gradient = !frame.beat))
     }
 
-    private fun startAlbum(): Boolean {
+    private fun startAlbum(frames: Channel<Frame>): Boolean {
         app.nowPlaying.acquire()
         watching = true
         val s = Live.settings.value
         if (s.pulse) {
             val e = musicEngine(listOf(Triple(255, 255, 255)))
-            val listener = AudioListener(scope, e) { frame -> if (Live.nowPlaying.value?.playing == true) onMusic(frame, e) }
+            val listener = AudioListener(scope) { samples -> if (Live.nowPlaying.value?.playing == true) onAlbumPulse(samples, e, frames) }
             if (listener.start()) audio = listener
         }
-        scope.launch {
+        albumJob = scope.launch {
             // Without Pulse, the light glides through the artwork's colours, dimmed while paused.
             var t = 0.0
             var palette: List<Triple<Int, Int, Int>> = emptyList()
@@ -218,24 +218,34 @@ class LiveService : Service() {
                 val level = settings.level / 1000.0 * (if (playing) 0.85 else 0.32)
                 val peak = maxOf(colour.first, colour.second, colour.third).coerceAtLeast(1)
                 val k = level * 255.0 / peak
-                out.trySend(Frame((colour.first * k).toInt(), (colour.second * k).toInt(), (colour.third * k).toInt(), gradient = true))
+                frames.trySend(Frame.Colour((colour.first * k).toInt(), (colour.second * k).toInt(), (colour.third * k).toInt(), gradient = true))
             }
         }
         return true
     }
 
-    /** Sends at most one frame every 100 ms, and skips repeats of what the light already shows. */
-    private suspend fun send() {
+    /** Sends at most one colour frame every 100 ms, and skips repeats of what the light already shows. */
+    private suspend fun send(frames: Channel<Frame>) {
         var last: Frame? = null
         var lastAt = 0L
-        for (frame in out) {
+        for (frame in frames) {
             val now = SystemClock.elapsedRealtime()
-            val same = last?.let { abs(it.r - frame.r) + abs(it.g - frame.g) + abs(it.b - frame.b) <= 3 } == true
-            if (same && frame.gradient && now - lastAt < 2_000) continue
-            app.repository.set(Ds22000.live(frame.r, frame.g, frame.b, frame.gradient))
+            val repeat = now - lastAt < 2_000
+            val command = when (frame) {
+                is Frame.White -> {
+                    if (repeat && last == frame) continue
+                    Ds22000.liveWhite(frame.brightness, frame.temperature)
+                }
+                is Frame.Colour -> {
+                    if (repeat && frame.gradient && last is Frame.Colour &&
+                        abs(last.r - frame.r) + abs(last.g - frame.g) + abs(last.b - frame.b) <= 3) continue
+                    Ds22000.live(frame.r, frame.g, frame.b, frame.gradient)
+                }
+            }
+            app.repository.set(command)
             last = frame
             lastAt = now
-            delay(100)
+            delay(if (frame is Frame.White) 34 else 100)
         }
     }
 
@@ -257,6 +267,7 @@ class LiveService : Service() {
     }
 
     private fun teardown() {
+        albumJob?.cancel()
         work?.cancel()
         work = null
         screen?.stop()

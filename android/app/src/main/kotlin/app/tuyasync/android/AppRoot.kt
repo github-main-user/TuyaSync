@@ -44,7 +44,6 @@ import app.tuyasync.android.ui.SetupScreen
 import app.tuyasync.android.ui.SetupState
 import app.tuyasync.android.ui.Tab
 import app.tuyasync.android.ui.rgb
-import app.tuyasync.core.MusicPalettes
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 
@@ -184,8 +183,7 @@ fun AppRoot(viewModel: LightViewModel) {
                 playingScene = scene,
                 sceneLevel = sceneLevel,
                 music = MusicUi(
-                    palette = liveSettings.palette,
-                    palettes = MusicPalettes.ALL.mapValues { (_, colours) -> colours.map { rgb(it.first, it.second, it.third) } },
+                    white = liveSettings.whiteMusic,
                     phoneAudio = liveSettings.source == AudioSource.PHONE,
                     phoneAudioSupported = Build.VERSION.SDK_INT >= 29,
                 ),
@@ -204,6 +202,7 @@ fun AppRoot(viewModel: LightViewModel) {
                     tab = liveTab,
                     colour = rgb(live.colour.first, live.colour.second, live.colour.third),
                     levels = live.levels,
+                    whiteLevel = live.whiteLevel,
                     level = liveSettings.level / 1000f,
                 ),
                 timerMinutes = (light.countdownSeconds + 59) / 60,
@@ -219,8 +218,12 @@ fun AppRoot(viewModel: LightViewModel) {
                 removeSaved = viewModel::removeSaved,
                 playScene = viewModel::playScene,
                 listen = { on -> if (on) startLive(LiveMode.MUSIC) else viewModel.stopLive() },
-                palette = viewModel::setPalette,
-                phoneAudio = { phone -> viewModel.updateLive { it.copy(source = if (phone) AudioSource.PHONE else AudioSource.MIC) } },
+                whiteMusic = { white -> viewModel.updateLive { it.copy(whiteMusic = white) } },
+                phoneAudio = { phone ->
+                    val source = if (phone) AudioSource.PHONE else AudioSource.MIC
+                    if (live.mode == LiveMode.MUSIC && source != liveSettings.source) viewModel.stopLive()
+                    viewModel.updateLive { it.copy(source = source) }
+                },
                 screen = { on -> if (on) startLive(LiveMode.SCREEN) else viewModel.stopLive() },
                 screenStyle = { style -> viewModel.updateLive { it.copy(style = style) } },
                 screenResponse = { response -> viewModel.updateLive { it.copy(response = response) } },

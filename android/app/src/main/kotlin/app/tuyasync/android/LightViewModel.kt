@@ -13,7 +13,6 @@ import app.tuyasync.core.Ds22000
 import app.tuyasync.core.Hsv
 import app.tuyasync.core.LightProfile
 import app.tuyasync.core.LightState
-import app.tuyasync.core.MusicPalettes
 import app.tuyasync.core.ScenePreset
 import app.tuyasync.core.Scenes
 import app.tuyasync.core.ShareCode
@@ -287,7 +286,7 @@ class LightViewModel(application: Application) : AndroidViewModel(application) {
     /** Starts a live mode; the caller has the permissions and, for screen capture, the consent [grant]. */
     fun startLive(mode: LiveMode, code: Int = 0, grant: android.content.Intent? = null) {
         touch()
-        _light.update { it.copy(on = true, mode = WorkMode.COLOUR) }
+        _light.update { it.copy(on = true, mode = mode.workMode) }
         LiveService.start(app, mode, code, grant)
     }
 
@@ -297,10 +296,6 @@ class LightViewModel(application: Application) : AndroidViewModel(application) {
         val next = change(Live.settings.value)
         Live.settings.value = next
         prefs.live = next
-    }
-
-    fun setPalette(name: String) {
-        if (name in MusicPalettes.ALL) updateLive { it.copy(palette = name) }
     }
 
     // ------------------------------------------------------------------ setup
